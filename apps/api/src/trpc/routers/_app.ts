@@ -3,6 +3,7 @@ import { accountingRouter } from "../../modules/accounting/router";
 import { billingRouter } from "../../modules/billing/router";
 import { branchesRouter } from "../../modules/branches/router";
 import { catalogRouter } from "../../modules/catalog/router";
+import { clinicalRouter } from "../../modules/clinical/router";
 import { inventoryRouter } from "../../modules/inventory/router";
 import { patientsRouter } from "../../modules/patients/router";
 import { pricingRouter } from "../../modules/pricing/router";
@@ -26,6 +27,7 @@ export const appRouter = router({
   staff: staffRouter,
   branches: branchesRouter,
   queue: queueRouter,
+  clinical: clinicalRouter,
   workflow: workflowRouter,
   catalog: catalogRouter,
   pricing: pricingRouter,

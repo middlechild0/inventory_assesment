@@ -697,6 +697,64 @@ export const contactLensFittings = pgTable("contact_lens_fittings", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
+// ─────────────────────────────────────────────────────────────────────────────
+// CLINICAL TEMPLATES + SUBMISSIONS (Template-driven clinical forms)
+// ─────────────────────────────────────────────────────────────────────────────
+
+export const clinicalTemplates = pgTable(
+  "clinical_templates",
+  {
+    id: serial("id").primaryKey(),
+
+    // Workflow binding: each department code can have a clinical form template.
+    departmentCode: text("department_code").notNull(),
+
+    name: text("name").notNull(),
+
+    // JSON definition for a template:
+    // - sections/field layout
+    // - field types (text/textarea/richtext/checkbox/select)
+    // - validation metadata (if any)
+    // - rich text config (placeholders, etc.)
+    schema: jsonb("schema").notNull(),
+
+    isActive: boolean("is_active").default(true).notNull(),
+
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (t) => ({
+    unqDepartmentCode: unique().on(t.departmentCode),
+  }),
+);
+
+export const clinicalSubmissions = pgTable(
+  "clinical_submissions",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+
+    visitId: uuid("visit_id")
+      .notNull()
+      .references(() => visits.id, { onDelete: "cascade" }),
+
+    departmentCode: text("department_code").notNull(),
+
+    // The data payload saved for this template instance.
+    data: jsonb("data").notNull(),
+
+    // Audit
+    submittedById: uuid("submitted_by_id").references(
+      () => userProfiles.userId,
+    ),
+
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (t) => ({
+    unqVisitDepartment: unique().on(t.visitId, t.departmentCode),
+  }),
+);
+
 export const orderStatusEnum = pgEnum("order_status", [
   "PENDING_LAB",
   "IN_LAB",

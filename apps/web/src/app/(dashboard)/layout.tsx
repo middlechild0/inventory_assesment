@@ -4,7 +4,7 @@ import { createClient } from "@visyx/supabase/client";
 import { SettingsMenu } from "@visyx/ui/settings-menu";
 import { SidebarInset, SidebarProvider } from "@visyx/ui/sidebar";
 import { TopNav } from "@visyx/ui/top-nav";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import { useSession } from "@/app/auth/_hooks/use-session";
 import { DashboardBreadcrumb } from "./dashboard/_components/dashboard-breadcrumb";
@@ -18,8 +18,13 @@ import { searchableRoutes, sidebarRoutes } from "./dashboard/routes.config";
 
 function BranchReadyGate({ children }: { children: ReactNode }) {
   const { isBranchReady } = useBranch();
+  const pathname = usePathname() ?? "";
 
-  if (isBranchReady) {
+  const bypassBranchSkeleton =
+    pathname.startsWith("/dashboard/clinical") ||
+    /^\/dashboard\/patients\/[0-9a-f-]{36}(?:\/|$)/i.test(pathname);
+
+  if (bypassBranchSkeleton || isBranchReady) {
     return <div className="min-h-0 flex-1 overflow-auto p-6">{children}</div>;
   }
 
