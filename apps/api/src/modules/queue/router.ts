@@ -1,12 +1,15 @@
+import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { protectedProcedure, router } from "../../trpc/init";
 import { withAuditLog } from "../../trpc/middleware/withAudit";
 import { hasPermission } from "../../trpc/middleware/withPermission";
 import {
   GetDepartmentPoolSchema,
+  GetVisitContextSchema,
   StartVisitSchema,
   TransferPatientSchema,
   UpdateVisitStatusSchema,
+  VisitContextSchema,
 } from "./schemas";
 import { queueService } from "./service";
 
@@ -19,6 +22,22 @@ export const queueRouter = router({
     .input(GetDepartmentPoolSchema)
     .query(async ({ input }) => {
       return queueService.getDepartmentPool(input);
+    }),
+
+  getVisitContext: protectedProcedure
+    .input(GetVisitContextSchema)
+    .output(VisitContextSchema)
+    .use(hasPermission("clinical:create_consultation"))
+    .query(async ({ input }) => {
+      const visitCtx = await queueService.getVisitContext(input);
+      if (!visitCtx) {
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "Visit not found for this branch",
+        });
+      }
+
+      return visitCtx;
     }),
 
   getGlobalOverview: protectedProcedure

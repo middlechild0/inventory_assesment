@@ -8,6 +8,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@visyx/ui/card";
+import { Button } from "@visyx/ui/button";
 import {
   Table,
   TableBody,
@@ -18,6 +19,8 @@ import {
 } from "@visyx/ui/table";
 import { format } from "date-fns";
 import { trpc } from "@/trpc/client";
+import { useRouter } from "next/navigation";
+import { useAuth } from "@/app/auth/_hooks/use-auth";
 
 const ACTIVE_VISIT_STATUSES = new Set(["WAITING", "IN_PROGRESS", "ON_HOLD"]);
 
@@ -42,6 +45,9 @@ export function PatientVisitHistory({
     limit: 100,
     activeOnly: false,
   });
+
+  const router = useRouter();
+  const { hasPermission } = useAuth();
 
   const activeVisits =
     visits?.filter((visit) => ACTIVE_VISIT_STATUSES.has(visit.status)) ?? [];
@@ -80,6 +86,21 @@ export function PatientVisitHistory({
               {activeVisit.visitType.name} · {activeVisit.department.name} ·
               Started {format(new Date(activeVisit.registeredAt), "PPp")}
             </p>
+
+            {hasPermission("clinical:create_consultation") && (
+              <div className="mt-4">
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    router.push(
+                      `/dashboard/patients/${patientId}/clinical/${activeVisit.id}`,
+                    );
+                  }}
+                >
+                  Collect clinical data
+                </Button>
+              </div>
+            )}
           </div>
         ) : (
           <div className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">

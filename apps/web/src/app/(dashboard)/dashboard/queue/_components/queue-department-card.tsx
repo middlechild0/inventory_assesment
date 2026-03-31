@@ -6,6 +6,7 @@ import { QueuePatientActions } from "./queue-patient-actions";
 
 export type QueuePatient = {
   id: string;
+  patientId: string;
   ticketNumber: string;
   status: "WAITING" | "IN_PROGRESS" | "ON_HOLD" | "DONE";
   priority: "NORMAL" | "URGENT";

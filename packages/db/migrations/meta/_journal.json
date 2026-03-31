@@ -71,6 +71,27 @@
       "when": 1774615801169,
       "tag": "0009_orange_shriek",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1774879200000,
+      "tag": "0011_doctor_clinical_template",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1774879800000,
+      "tag": "0012_triage_clinical_template",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1774880400000,
+      "tag": "0014_remove_signature_fields_from_clinical_templates",
+      "breakpoints": true
     }
   ]
 }

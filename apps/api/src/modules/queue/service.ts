@@ -16,6 +16,7 @@ import {
 import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import type {
   GetDepartmentPoolInput,
+  GetVisitContextInput,
   StartVisitInput,
   TransferPatientInput,
   UpdateVisitStatusInput,
@@ -56,6 +57,41 @@ export class QueueService {
   /**
    * Fetches all actively waiting patients in a specific department for today.
    */
+  /**
+   * Resolves a visit to patient and queue metadata for clinical workflows.
+   */
+  async getVisitContext(input: GetVisitContextInput) {
+    const [row] = await db
+      .select({
+        patientId: visits.patientId,
+        registeredAt: visits.registeredAt,
+        ticketNumber: visits.ticketNumber,
+        branchId: visits.branchId,
+        status: visits.status,
+        priority: visits.priority,
+        visitTypeId: visits.visitTypeId,
+        currentDepartmentId: visits.currentDepartmentId,
+        currentDepartmentCode: departments.code,
+        workflowSteps: visitTypes.workflowSteps,
+      })
+      .from(visits)
+      .innerJoin(departments, eq(visits.currentDepartmentId, departments.id))
+      .innerJoin(visitTypes, eq(visits.visitTypeId, visitTypes.id))
+      .where(
+        eq(visits.id, input.visitId),
+      )
+      .limit(1);
+
+    if (!row) return null;
+
+    return {
+      ...row,
+      workflowSteps: Array.isArray(row.workflowSteps)
+        ? (row.workflowSteps as string[])
+        : null,
+    };
+  }
+
   async getDepartmentPool(input: GetDepartmentPoolInput) {
     const todayStr = new Date().toISOString().split("T")[0];
 
@@ -102,6 +138,7 @@ export class QueueService {
         ticketNumber: visits.ticketNumber,
         status: visits.status,
         priority: visits.priority,
+        patientId: visits.patientId,
         patientName: sql<string>`${patients.firstName} || ' ' || ${patients.lastName}`,
         departmentName: departments.name,
         departmentCode: departments.code,

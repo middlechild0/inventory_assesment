@@ -2,11 +2,15 @@
 
 import { Alert, AlertDescription, AlertTitle } from "@visyx/ui/alert";
 import { Loader2 } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useAuth } from "@/app/auth/_hooks/use-auth";
 import { trpc } from "@/trpc/client";
 import { useBranch } from "../branch-context";
 import { QueueDepartmentCard } from "./_components/queue-department-card";
 
 export default function QueueGlobalOverviewPage() {
+  const router = useRouter();
+  const { hasPermission } = useAuth();
   const { activeBranchId: branchId } = useBranch();
 
   const { data, isLoading, error } = trpc.queue.getGlobalOverview.useQuery(
@@ -61,8 +65,11 @@ export default function QueueGlobalOverviewPage() {
               <QueueDepartmentCard
                 department={dept}
                 onClickPatient={(patient) => {
-                  // TODO: Open action drawer/dialog when clicking a patient
-                  console.log("Clicked patient", patient);
+                  if (hasPermission("clinical:create_consultation")) {
+                    router.push(
+                      `/dashboard/patients/${patient.patientId}/clinical/${patient.id}`,
+                    );
+                  }
                 }}
               />
             </div>
