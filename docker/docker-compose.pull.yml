@@ -34,3 +34,5 @@ services:
       DATABASE_SESSION_POOLER: ${DATABASE_SESSION_POOLER}
     command: ["bun", "run", "--cwd", "/app/packages/db", "db:migrate"]
     restart: "no"
+
+
