@@ -13,6 +13,10 @@ export const GetVisitClinicalModelSchema = z.object({
   visitId: VisitIdSchema,
 });
 
+export const GetVisitSubmissionsSchema = z.object({
+  visitId: VisitIdSchema,
+});
+
 export const GetSubmissionSchema = z.object({
   visitId: VisitIdSchema,
   departmentCode: DepartmentCodeSchema,

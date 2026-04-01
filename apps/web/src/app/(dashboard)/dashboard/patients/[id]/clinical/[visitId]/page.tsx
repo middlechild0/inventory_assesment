@@ -8,6 +8,7 @@ import { useBranch } from "@/app/(dashboard)/dashboard/branch-context";
 import { trpc } from "@/trpc/client";
 import { useMemo } from "react";
 import { toast } from "sonner";
+import { useAuth } from "@/app/auth/_hooks/use-auth";
 import { VisitPatientBanner } from "../../../../clinical/_components/visit-patient-banner";
 import { ClinicalFormRenderer } from "@/components/clinical/ClinicalFormRenderer";
 
@@ -20,6 +21,14 @@ export default function ClinicalVisitPage({
   const { activeBranchId: branchId } = useBranch();
 
   const utils = trpc.useUtils();
+  const { hasPermission } = useAuth();
+
+  const invalidateClinicalAndBilling = async () => {
+    await Promise.all([
+      utils.billing.getInvoiceForVisit.invalidate({ visitId }),
+      utils.clinical.getVisitClinicalModel.invalidate({ visitId }),
+    ]);
+  };
 
   const modelQuery = trpc.clinical.getVisitClinicalModel.useQuery(
     { visitId },
@@ -34,18 +43,15 @@ export default function ClinicalVisitPage({
   const currentDepartmentCode =
     modelQuery.data?.visit.currentDepartmentCode ?? "";
 
-  const submissionQuery = trpc.clinical.getSubmission.useQuery(
+  const submissionsQuery = trpc.clinical.getVisitSubmissions.useQuery(
+    { visitId },
     {
-      visitId,
-      departmentCode: currentDepartmentCode,
+      enabled: Boolean(branchId) && Boolean(visitId) && Boolean(modelQuery.data),
     },
-    {
-      enabled:
-        Boolean(branchId) &&
-        Boolean(visitId) &&
-        Boolean(currentDepartmentCode) &&
-        Boolean(modelQuery.data),
-    },
+  );
+  const invoiceQuery = trpc.billing.getInvoiceForVisit.useQuery(
+    { visitId },
+    { enabled: Boolean(branchId) && Boolean(visitId) },
   );
 
   const saveSubmissionMut = trpc.clinical.saveSubmission.useMutation({
@@ -54,21 +60,80 @@ export default function ClinicalVisitPage({
         visitId: variables.visitId,
         departmentCode: variables.departmentCode,
       });
-      void utils.clinical.getVisitClinicalModel.invalidate({ visitId });
+      void utils.clinical.getVisitSubmissions.invalidate({
+        visitId: variables.visitId,
+      });
+      await invalidateClinicalAndBilling();
       toast.success("Clinical step saved");
+    },
+  });
+  const addManualLineItemMut = trpc.billing.addManualLineItem.useMutation({
+    onSuccess: async () => {
+      await invalidateClinicalAndBilling();
+      toast.success("Charge added to invoice");
+    },
+  });
+  const updateManualLineItemMut = trpc.billing.updateManualLineItem.useMutation({
+    onSuccess: async () => {
+      await invalidateClinicalAndBilling();
+      toast.success("Charge updated");
+    },
+  });
+  const issueInvoiceMut = trpc.billing.issueInvoice.useMutation({
+    onSuccess: async () => {
+      await invalidateClinicalAndBilling();
+      toast.success("Invoice closed — ready for payment");
+    },
+  });
+  const recordPaymentMut = trpc.billing.recordPayment.useMutation({
+    onSuccess: async () => {
+      await invalidateClinicalAndBilling();
+      toast.success("Payment recorded");
     },
   });
 
   const initialDataByDepartmentCode = useMemo(() => {
     const payload: Record<string, Record<string, unknown>> = {};
-    if (!submissionQuery.data) return payload;
-    const dept = submissionQuery.data.departmentCode;
-    payload[dept] = (submissionQuery.data.data ?? {}) as Record<
-      string,
-      unknown
-    >;
+    for (const row of submissionsQuery.data ?? []) {
+      payload[row.departmentCode] = (row.data ?? {}) as Record<string, unknown>;
+    }
     return payload;
-  }, [submissionQuery.data]);
+  }, [submissionsQuery.data]);
+  const savedDepartmentCodes = useMemo(
+    () => new Set((submissionsQuery.data ?? []).map((s) => s.departmentCode)),
+    [submissionsQuery.data],
+  );
+  const stepChargeTotals = useMemo(() => {
+    const totals: Record<string, number> = {};
+    for (const line of invoiceQuery.data?.lineItems ?? []) {
+      const code = line.departmentSourceCode ?? "UNKNOWN";
+      totals[code] = (totals[code] ?? 0) + (line.total ?? 0);
+    }
+    return totals;
+  }, [invoiceQuery.data?.lineItems]);
+  const existingManualChargeByDepartmentCode = useMemo(() => {
+    const out: Record<
+      string,
+      {
+        lineItemId: number;
+        serviceName: string;
+        amount: number;
+        quantity: number;
+        note?: string;
+      }
+    > = {};
+    for (const line of invoiceQuery.data?.lineItems ?? []) {
+      if (!line.isManual || !line.departmentSourceCode) continue;
+      out[line.departmentSourceCode] = {
+        lineItemId: line.id,
+        serviceName: line.billableItemName,
+        amount: line.unitPrice,
+        quantity: line.quantity,
+        note: line.chargeNote ?? undefined,
+      };
+    }
+    return out;
+  }, [invoiceQuery.data?.lineItems]);
 
   // Simple guard: clinical capture is workflow/permission scoped to a branch.
   if (!branchId) {
@@ -163,12 +228,102 @@ export default function ClinicalVisitPage({
           steps={steps}
           currentStepIndex={currentStepIndex}
           initialDataByDepartmentCode={initialByDept}
-          onSave={async ({ departmentCode, data }) => {
+          savedDepartmentCodes={savedDepartmentCodes}
+          stepChargeTotals={stepChargeTotals}
+          existingManualChargeByDepartmentCode={existingManualChargeByDepartmentCode}
+          invoiceSummary={
+            invoiceQuery.data
+              ? {
+                  invoiceId: invoiceQuery.data.invoice.id,
+                  totalAmount: invoiceQuery.data.invoice.totalAmount,
+                  amountPaid: invoiceQuery.data.invoice.amountPaid,
+                  status: invoiceQuery.data.invoice.status,
+                  lineItemsCount: invoiceQuery.data.lineItems.length,
+                  ticketNumber: model.visit.ticketNumber ?? undefined,
+                  patientLabel: `${patient.firstName} ${patient.lastName} · ${patient.patientNumber}`,
+                  lineItems: invoiceQuery.data.lineItems.map((li) => ({
+                    description: li.billableItemName,
+                    quantity: li.quantity,
+                    unitPrice: li.unitPrice,
+                    total: li.total,
+                    departmentCode: li.departmentSourceCode,
+                  })),
+                  payments: invoiceQuery.data.payments.map((p) => ({
+                    id: p.id,
+                    amount: p.amount,
+                    paymentMode: p.paymentMode,
+                    receiptNumber: p.receiptNumber,
+                    externalReference: p.externalReference,
+                    notes: p.notes,
+                    collectedAt: p.collectedAt,
+                    collectorName: p.collectorName,
+                    collectorRoleSnapshot: p.collectorRoleSnapshot,
+                  })),
+                }
+              : undefined
+          }
+          cashierBilling={
+            invoiceQuery.data
+              ? {
+                  invoiceId: invoiceQuery.data.invoice.id,
+                  canIssueInvoice:
+                    hasPermission("billing:edit_invoice") &&
+                    invoiceQuery.data.invoice.status === "DRAFT",
+                  canRecordPayment:
+                    hasPermission("billing:record_payment") &&
+                    invoiceQuery.data.invoice.status === "ISSUED" &&
+                    Math.max(
+                      0,
+                      invoiceQuery.data.invoice.totalAmount -
+                        invoiceQuery.data.invoice.amountPaid,
+                    ) > 0,
+                  issueInvoicePending: issueInvoiceMut.isPending,
+                  recordPaymentPending: recordPaymentMut.isPending,
+                  onIssueInvoice: async () => {
+                    await issueInvoiceMut.mutateAsync({
+                      invoiceId: invoiceQuery.data!.invoice.id,
+                    });
+                  },
+                  onRecordPayment: async (input) => {
+                    await recordPaymentMut.mutateAsync({
+                      invoiceId: invoiceQuery.data!.invoice.id,
+                      amount: input.amount,
+                      paymentMode: input.paymentMode,
+                      receiptNumber: input.receiptNumber,
+                      externalReference: input.externalReference,
+                      notes: input.notes,
+                    });
+                  },
+                }
+              : undefined
+          }
+          onSave={async ({ departmentCode, data, charge, lineItemIdToUpdate }) => {
             await saveSubmissionMut.mutateAsync({
               visitId,
               departmentCode,
               data,
             });
+            if (charge) {
+              if (lineItemIdToUpdate) {
+                await updateManualLineItemMut.mutateAsync({
+                  lineItemId: lineItemIdToUpdate,
+                  departmentCode,
+                  serviceName: charge.serviceName,
+                  amount: charge.amount,
+                  quantity: charge.quantity,
+                  note: charge.note,
+                });
+              } else {
+                await addManualLineItemMut.mutateAsync({
+                  visitId,
+                  departmentCode,
+                  serviceName: charge.serviceName,
+                  amount: charge.amount,
+                  quantity: charge.quantity,
+                  note: charge.note,
+                });
+              }
+            }
           }}
         />
       </div>

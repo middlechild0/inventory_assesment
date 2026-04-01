@@ -11,15 +11,18 @@ import {
   products,
   services,
   taxRates,
+  userProfiles,
   visits,
 } from "@visyx/db/schema";
 import { and, eq, sql } from "drizzle-orm";
 import type {
   AddLineItemInput,
+  AddManualLineItemInput,
   GetInvoiceForVisitInput,
   IssueInvoiceInput,
   RecordPaymentInput,
   RemoveLineItemInput,
+  UpdateManualLineItemInput,
 } from "./schemas";
 
 // ─── Helper: lock the invoice row and return it ───────────────────────────────
@@ -109,13 +112,64 @@ export class BillingService {
         isOverridden: invoiceLineItems.isOverridden,
         departmentSource: invoiceLineItems.departmentSource,
         departmentSourceCode: invoiceLineItems.departmentSourceCode,
+        isManual: invoiceLineItems.isManual,
+        enteredById: invoiceLineItems.enteredById,
+        chargeNote: invoiceLineItems.chargeNote,
         createdAt: invoiceLineItems.createdAt,
       })
       .from(invoiceLineItems)
       .where(eq(invoiceLineItems.invoiceId, invoice.id))
       .orderBy(invoiceLineItems.createdAt);
 
-    return { invoice, lineItems, priceBookId: visit.priceBookId };
+    const paymentRowsRaw = await db
+      .select({
+        id: payments.id,
+        amount: payments.amount,
+        paymentMode: payments.paymentMode,
+        receiptNumber: payments.receiptNumber,
+        collectedById: payments.collectedById,
+        collectorRoleSnapshot: payments.collectorRoleSnapshot,
+        externalReference: payments.externalReference,
+        notes: payments.notes,
+        collectedAt: payments.collectedAt,
+        createdAt: payments.createdAt,
+        collectorFirstName: userProfiles.firstName,
+        collectorLastName: userProfiles.lastName,
+        collectorEmail: userProfiles.email,
+      })
+      .from(payments)
+      .leftJoin(userProfiles, eq(payments.collectedById, userProfiles.userId))
+      .where(eq(payments.invoiceId, invoice.id))
+      .orderBy(payments.createdAt);
+
+    const paymentRows = paymentRowsRaw.map((p) => {
+      const name = [p.collectorFirstName, p.collectorLastName]
+        .filter(Boolean)
+        .join(" ")
+        .trim();
+      const collectorName =
+        name || p.collectorEmail || p.collectedById.slice(0, 8);
+      return {
+        id: p.id,
+        amount: p.amount,
+        paymentMode: p.paymentMode,
+        receiptNumber: p.receiptNumber,
+        collectedById: p.collectedById,
+        collectorRoleSnapshot: p.collectorRoleSnapshot,
+        externalReference: p.externalReference,
+        notes: p.notes,
+        collectedAt: p.collectedAt,
+        createdAt: p.createdAt,
+        collectorName,
+      };
+    });
+
+    return {
+      invoice,
+      lineItems,
+      payments: paymentRows,
+      priceBookId: visit.priceBookId,
+    };
   }
 
   /**
@@ -300,6 +354,7 @@ export class BillingService {
           isOverridden,
           departmentSource: dept?.name ?? input.departmentCode,
           departmentSourceCode: input.departmentCode,
+          enteredById: actorUserId,
         })
         .returning();
 
@@ -319,6 +374,117 @@ export class BillingService {
       await recomputeInvoiceTotal(tx, invoice.id);
 
       return newLineItem;
+    });
+  }
+
+  async addManualLineItem(
+    input: AddManualLineItemInput,
+    { actorUserId }: { actorUserId: string },
+  ) {
+    return await db.transaction(async (tx) => {
+      const invoice = await lockInvoiceRowByVisitId(tx, input.visitId);
+      if (!invoice) {
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "Invoice not found for this visit",
+        });
+      }
+      if (invoice.status !== "DRAFT") {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: `Cannot add items to an invoice with status "${invoice.status}". Only DRAFT invoices can be modified.`,
+        });
+      }
+
+      const [dept] = await tx
+        .select({ name: departments.name })
+        .from(departments)
+        .where(eq(departments.code, input.departmentCode))
+        .limit(1);
+
+      const subtotal = input.amount * input.quantity;
+      const [newLineItem] = await tx
+        .insert(invoiceLineItems)
+        .values({
+          invoiceId: invoice.id,
+          isManual: true,
+          enteredById: actorUserId,
+          chargeNote: input.note,
+          description: input.serviceName,
+          unitPrice: input.amount,
+          quantity: input.quantity,
+          subtotal,
+          vatAmount: 0,
+          total: subtotal,
+          isOverridden: true,
+          departmentSource: dept?.name ?? input.departmentCode,
+          departmentSourceCode: input.departmentCode,
+        })
+        .returning();
+
+      await recomputeInvoiceTotal(tx, invoice.id);
+      return newLineItem;
+    });
+  }
+
+  async updateManualLineItem(
+    input: UpdateManualLineItemInput,
+    { actorUserId }: { actorUserId: string },
+  ) {
+    return await db.transaction(async (tx) => {
+      const [lineItem] = await tx
+        .select()
+        .from(invoiceLineItems)
+        .where(eq(invoiceLineItems.id, input.lineItemId))
+        .limit(1);
+      if (!lineItem) {
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "Manual line item not found",
+        });
+      }
+      if (!lineItem.isManual) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Only manual line items can be edited from this flow",
+        });
+      }
+      if (lineItem.departmentSourceCode !== input.departmentCode) {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "You can only edit charges for your current department step",
+        });
+      }
+
+      const invoice = await lockInvoiceRow(tx, lineItem.invoiceId);
+      if (!invoice) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "Invoice not found" });
+      }
+      if (invoice.status !== "DRAFT") {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "Cannot edit charges on a non-DRAFT invoice",
+        });
+      }
+
+      const subtotal = input.amount * input.quantity;
+      const [updated] = await tx
+        .update(invoiceLineItems)
+        .set({
+          description: input.serviceName,
+          unitPrice: input.amount,
+          quantity: input.quantity,
+          subtotal,
+          vatAmount: 0,
+          total: subtotal,
+          chargeNote: input.note,
+          enteredById: actorUserId,
+        })
+        .where(eq(invoiceLineItems.id, input.lineItemId))
+        .returning();
+
+      await recomputeInvoiceTotal(tx, lineItem.invoiceId);
+      return updated;
     });
   }
 
@@ -421,7 +587,13 @@ export class BillingService {
    * Records a payment against an ISSUED invoice.
    * Recomputes amountPaid from the payments table and marks PAID when fully covered.
    */
-  async recordPayment(input: RecordPaymentInput) {
+  async recordPayment(
+    input: RecordPaymentInput,
+    {
+      collectedById,
+      collectorRoleSnapshot,
+    }: { collectedById: string; collectorRoleSnapshot: string },
+  ) {
     return await db.transaction(async (tx) => {
       // Lock the invoice row
       const invoice = await lockInvoiceRow(tx, input.invoiceId);
@@ -433,10 +605,17 @@ export class BillingService {
         });
       }
 
-      if (invoice.status === "VOIDED" || invoice.status === "PAID") {
+      if (invoice.status !== "ISSUED") {
         throw new TRPCError({
           code: "BAD_REQUEST",
           message: `Cannot record a payment against an invoice with status "${invoice.status}"`,
+        });
+      }
+      if (input.amount !== invoice.total_amount) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message:
+            "Payment must be collected once for the exact total invoice amount.",
         });
       }
 
@@ -448,6 +627,10 @@ export class BillingService {
           amount: input.amount,
           paymentMode: input.paymentMode,
           receiptNumber: input.receiptNumber,
+          collectedById,
+          collectorRoleSnapshot,
+          externalReference: input.externalReference,
+          notes: input.notes,
         })
         .returning();
 

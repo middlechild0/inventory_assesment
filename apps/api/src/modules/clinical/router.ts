@@ -5,6 +5,7 @@ import { hasPermission } from "../../trpc/middleware/withPermission";
 import {
   GetSubmissionSchema,
   GetVisitClinicalModelSchema,
+  GetVisitSubmissionsSchema,
   SaveSubmissionSchema,
 } from "./schemas";
 import { clinicalService } from "./service";
@@ -29,6 +30,13 @@ export const clinicalRouter = router({
     .use(hasPermission("clinical:view_consultations"))
     .query(async ({ input }) => {
       return clinicalService.getSubmission(input);
+    }),
+
+  getVisitSubmissions: protectedProcedure
+    .input(GetVisitSubmissionsSchema)
+    .use(hasPermission("clinical:view_consultations"))
+    .query(async ({ input }) => {
+      return clinicalService.getVisitSubmissions(input);
     }),
 
   saveSubmission: protectedProcedure

@@ -120,6 +120,22 @@ export class ClinicalService {
     return row ?? null;
   }
 
+  async getVisitSubmissions(input: { visitId: string }) {
+    return db
+      .select({
+        id: clinicalSubmissions.id,
+        data: clinicalSubmissions.data,
+        departmentCode: clinicalSubmissions.departmentCode,
+        visitId: clinicalSubmissions.visitId,
+        submittedById: clinicalSubmissions.submittedById,
+        createdAt: clinicalSubmissions.createdAt,
+        updatedAt: clinicalSubmissions.updatedAt,
+      })
+      .from(clinicalSubmissions)
+      .where(eq(clinicalSubmissions.visitId, input.visitId))
+      .orderBy(clinicalSubmissions.updatedAt);
+  }
+
   async saveSubmission(
     input: {
       visitId: string;

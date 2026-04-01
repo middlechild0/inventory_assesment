@@ -569,9 +569,10 @@ export const invoiceLineItems = pgTable("invoice_line_items", {
     .references(() => invoices.id, { onDelete: "cascade" }),
 
   // The catalog item being billed
-  billableItemId: integer("billable_item_id")
-    .notNull()
-    .references(() => billableItems.id),
+  billableItemId: integer("billable_item_id").references(() => billableItems.id),
+  isManual: boolean("is_manual").default(false).notNull(),
+  enteredById: uuid("entered_by_id").references(() => userProfiles.userId),
+  chargeNote: text("charge_note"),
   description: text("description").notNull(), // Copied at time of billing for immutable records
 
   // Financial breakdown
@@ -625,7 +626,14 @@ export const payments = pgTable("payments", {
     .references(() => invoices.id, { onDelete: "cascade" }),
   amount: integer("amount").notNull(),
   paymentMode: paymentModeEnum("payment_mode").notNull(),
-  receiptNumber: text("receipt_number"), // e.g. Mpesa Transaction ID
+  receiptNumber: text("receipt_number").notNull(), // e.g. Mpesa Transaction ID
+  collectedById: uuid("collected_by_id")
+    .notNull()
+    .references(() => userProfiles.userId),
+  collectorRoleSnapshot: text("collector_role_snapshot").notNull(),
+  externalReference: text("external_reference"),
+  notes: text("notes"),
+  collectedAt: timestamp("collected_at").defaultNow().notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 

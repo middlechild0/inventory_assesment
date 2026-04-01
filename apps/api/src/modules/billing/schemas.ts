@@ -21,6 +21,24 @@ export const AddLineItemSchema = z.object({
   departmentCode: z.string().min(1),
 });
 
+export const AddManualLineItemSchema = z.object({
+  visitId: z.string().uuid(),
+  serviceName: z.string().trim().min(1),
+  amount: z.number().int().positive(),
+  quantity: z.number().int().positive().default(1),
+  departmentCode: z.string().min(1),
+  note: z.string().trim().max(500).optional(),
+});
+
+export const UpdateManualLineItemSchema = z.object({
+  lineItemId: z.number().int().positive(),
+  departmentCode: z.string().min(1),
+  serviceName: z.string().trim().min(1),
+  amount: z.number().int().positive(),
+  quantity: z.number().int().positive().default(1),
+  note: z.string().trim().max(500).optional(),
+});
+
 // ─── Remove a line item from a draft invoice ─────────────────────────────────
 export const RemoveLineItemSchema = z.object({
   lineItemId: z.number().int().positive(),
@@ -38,13 +56,16 @@ export const RecordPaymentSchema = z.object({
   invoiceId: z.string().uuid(),
   amount: z.number().int().positive(),
   paymentMode: z.enum(["CASH", "MPESA", "CARD", "INSURANCE"]),
-  /** Optional reference number (e.g. Mpesa transaction ID) */
-  receiptNumber: z.string().optional(),
+  receiptNumber: z.string().trim().min(1),
+  externalReference: z.string().trim().max(255).optional(),
+  notes: z.string().trim().max(1000).optional(),
 });
 
 // ─── Inferred types ───────────────────────────────────────────────────────────
 export type GetInvoiceForVisitInput = z.infer<typeof GetInvoiceForVisitSchema>;
 export type AddLineItemInput = z.infer<typeof AddLineItemSchema>;
+export type AddManualLineItemInput = z.infer<typeof AddManualLineItemSchema>;
+export type UpdateManualLineItemInput = z.infer<typeof UpdateManualLineItemSchema>;
 export type RemoveLineItemInput = z.infer<typeof RemoveLineItemSchema>;
 export type IssueInvoiceInput = z.infer<typeof IssueInvoiceSchema>;
 export type RecordPaymentInput = z.infer<typeof RecordPaymentSchema>;
