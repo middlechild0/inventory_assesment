@@ -1,9 +1,19 @@
 name: visyx
 
 services:
+  migrate:
+    image: ${API_IMAGE:-ghcr.io/gitahidotcc/visyx-api:latest}
+    environment:
+      DATABASE_SESSION_POOLER: ${DATABASE_SESSION_POOLER}
+    command: ["bun", "run", "--cwd", "/app/packages/db", "db:migrate"]
+    restart: "no"
+
   api:
     image: ${API_IMAGE:-ghcr.io/gitahidotcc/visyx-api:latest}
     restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
     environment:
       NODE_ENV: production
       PORT: 3003
@@ -26,13 +36,3 @@ services:
       - "3000:3000"
     depends_on:
       - api
-
-  migrate:
-    image: ${API_IMAGE:-ghcr.io/gitahidotcc/visyx-api:latest}
-    profiles: ["migrate"]
-    environment:
-      DATABASE_SESSION_POOLER: ${DATABASE_SESSION_POOLER}
-    command: ["bun", "run", "--cwd", "/app/packages/db", "db:migrate"]
-    restart: "no"
-
-
