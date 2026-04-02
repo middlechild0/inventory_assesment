@@ -4,10 +4,12 @@ import { hasPermission } from "../../trpc/middleware/withPermission";
 import { insuranceRouter } from "./insurance/router";
 import {
   AddLineItemSchema,
+  AddManualLineItemSchema,
   GetInvoiceForVisitSchema,
   IssueInvoiceSchema,
   RecordPaymentSchema,
   RemoveLineItemSchema,
+  UpdateManualLineItemSchema,
 } from "./schemas";
 import { billingService } from "./service";
 
@@ -43,6 +45,26 @@ export const billingRouter = router({
 
       return billingService.addLineItem(input, {
         hasOverridePermission,
+        actorUserId: ctx.authUserId!,
+      });
+    }),
+
+  addManualLineItem: protectedProcedure
+    .use(hasPermission("billing:add_line_item"))
+    .use(withAuditLog("billing:add_line_item", "invoice_line_item"))
+    .input(AddManualLineItemSchema)
+    .mutation(async ({ input, ctx }) => {
+      return billingService.addManualLineItem(input, {
+        actorUserId: ctx.authUserId!,
+      });
+    }),
+
+  updateManualLineItem: protectedProcedure
+    .use(hasPermission("billing:add_line_item"))
+    .use(withAuditLog("billing:add_line_item", "invoice_line_item"))
+    .input(UpdateManualLineItemSchema)
+    .mutation(async ({ input, ctx }) => {
+      return billingService.updateManualLineItem(input, {
         actorUserId: ctx.authUserId!,
       });
     }),
@@ -85,7 +107,15 @@ export const billingRouter = router({
     .use(hasPermission("billing:record_payment"))
     .use(withAuditLog("billing:record_payment", "invoice"))
     .input(RecordPaymentSchema)
-    .mutation(async ({ input }) => {
-      return billingService.recordPayment(input);
+    .mutation(async ({ input, ctx }) => {
+      const collectorRoleSnapshot = ctx.isSuperuser
+        ? "SUPERUSER"
+        : ctx.isStaffAdmin
+          ? "STAFF_ADMIN"
+          : (ctx.staff?.jobTitle ?? "STAFF");
+      return billingService.recordPayment(input, {
+        collectedById: ctx.authUserId!,
+        collectorRoleSnapshot,
+      });
     }),
 });

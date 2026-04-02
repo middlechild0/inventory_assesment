@@ -4,7 +4,7 @@ import type { SettingsMenuItem } from "@visyx/ui/settings-menu";
 import { useMemo } from "react";
 import { useAuth } from "@/app/auth/_hooks/use-auth";
 import type { RouteConfig } from "../routes.config";
-import { getRouteHref } from "../routes.config";
+import { getRouteHref, routePathHasDynamicSegment } from "../routes.config";
 
 export function useSettingsMenuItems(
   searchableRoutes: RouteConfig[],
@@ -16,6 +16,8 @@ export function useSettingsMenuItems(
 
     return searchableRoutes
       .map((route) => {
+        if (routePathHasDynamicSegment(route.path)) return null;
+
         const allowed = !route.permissions || hasPermission(route.permissions);
         if (!allowed) return null;
 

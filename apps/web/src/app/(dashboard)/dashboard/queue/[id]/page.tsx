@@ -2,7 +2,9 @@
 
 import { Alert, AlertDescription, AlertTitle } from "@visyx/ui/alert";
 import { Loader2 } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { use, useMemo } from "react";
+import { useAuth } from "@/app/auth/_hooks/use-auth";
 import { trpc } from "@/trpc/client";
 import { useBranch } from "../../branch-context";
 import { QueueDepartmentCard } from "../_components/queue-department-card";
@@ -12,6 +14,8 @@ export default function DepartmentQueuePage({
 }: {
   params: Promise<{ id: string }>;
 }) {
+  const router = useRouter();
+  const { hasPermission } = useAuth();
   const { id: departmentCode } = use(params);
   const decodedDepartmentCode = decodeURIComponent(departmentCode);
   const { activeBranchId: branchId } = useBranch();
@@ -34,6 +38,7 @@ export default function DepartmentQueuePage({
       code: decodedDepartmentCode,
       patients: (data ?? []).map((p) => ({
         id: p.id,
+        patientId: p.patient.id,
         ticketNumber: p.ticketNumber,
         status: p.status,
         priority: p.priority,
@@ -77,8 +82,11 @@ export default function DepartmentQueuePage({
         <QueueDepartmentCard
           department={parsedDepartment}
           onClickPatient={(patient) => {
-            // TODO: Execute interactions like Call, Advance, Transfer
-            console.log("Clicked patient", patient);
+            if (hasPermission("clinical:create_consultation")) {
+              router.push(
+                `/dashboard/patients/${patient.patientId}/clinical/${patient.id}`,
+              );
+            }
           }}
         />
       </div>

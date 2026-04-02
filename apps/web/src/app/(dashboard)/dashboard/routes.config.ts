@@ -1,4 +1,10 @@
-import { LayoutDashboard, ListOrdered, User, Users } from "lucide-react";
+import {
+  LayoutDashboard,
+  ListOrdered,
+  Stethoscope,
+  User,
+  Users,
+} from "lucide-react";
 import type { ComponentType } from "react";
 import type { PermissionKey } from "@/auth/permissions";
 
@@ -57,6 +63,28 @@ export const routes: RouteConfig[] = [
     parentId: "patients-list",
     permissions: "patients:create",
     showInSearch: true,
+  },
+
+  {
+    id: "clinical-home",
+    path: "/dashboard/clinical",
+    label: "Clinical",
+    group: "main",
+    showInSidebar: true,
+    showInSearch: true,
+    permissions: "clinical:create_consultation",
+    icon: Stethoscope,
+  },
+  {
+    id: "clinical-examination",
+    path: "/dashboard/clinical/examination/[id]",
+    label: "Examination",
+    breadcrumbLabel: "Examination",
+    group: "main",
+    parentId: "clinical-home",
+    permissions: "clinical:create_consultation",
+    showInSearch: false,
+    showInSidebar: false,
   },
 
   {
@@ -237,6 +265,11 @@ export const routes: RouteConfig[] = [
 ];
 
 const routesById = new Map(routes.map((r) => [r.id, r]));
+
+/** True if the path pattern contains a dynamic segment like `[id]` (invalid as a static navigation href). */
+export function routePathHasDynamicSegment(path: string): boolean {
+  return /\[[^\]]+\]/.test(path);
+}
 
 /** Turn a path pattern like "/dashboard/settings/branches/[id]" into a RegExp that matches pathnames */
 function pathToRegex(path: string): RegExp {
