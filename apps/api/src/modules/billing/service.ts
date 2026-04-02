@@ -458,7 +458,10 @@ export class BillingService {
 
       const invoice = await lockInvoiceRow(tx, lineItem.invoiceId);
       if (!invoice) {
-        throw new TRPCError({ code: "NOT_FOUND", message: "Invoice not found" });
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "Invoice not found",
+        });
       }
       if (invoice.status !== "DRAFT") {
         throw new TRPCError({

@@ -1,8 +1,8 @@
 "use client";
 
 import { RouteGuard } from "@/app/auth/components/route-guard";
-import { VisitPatientBanner } from "./_components/visit-patient-banner";
 import { OphthalmicExaminationForm } from "./_components/ophthalmic-examination-form";
+import { VisitPatientBanner } from "./_components/visit-patient-banner";
 
 const PREVIEW_VISIT_ID = "preview";
 

@@ -65,7 +65,9 @@ export const RecordPaymentSchema = z.object({
 export type GetInvoiceForVisitInput = z.infer<typeof GetInvoiceForVisitSchema>;
 export type AddLineItemInput = z.infer<typeof AddLineItemSchema>;
 export type AddManualLineItemInput = z.infer<typeof AddManualLineItemSchema>;
-export type UpdateManualLineItemInput = z.infer<typeof UpdateManualLineItemSchema>;
+export type UpdateManualLineItemInput = z.infer<
+  typeof UpdateManualLineItemSchema
+>;
 export type RemoveLineItemInput = z.infer<typeof RemoveLineItemSchema>;
 export type IssueInvoiceInput = z.infer<typeof IssueInvoiceSchema>;
 export type RecordPaymentInput = z.infer<typeof RecordPaymentSchema>;

@@ -151,7 +151,9 @@ export function OphthalmicExaminationForm({
         /* ignore */
       }
     }
-    toast.success("Examination saved (draft stored locally until clinical API is wired).");
+    toast.success(
+      "Examination saved (draft stored locally until clinical API is wired).",
+    );
   });
 
   const { control, register } = form;
@@ -311,7 +313,7 @@ export function OphthalmicExaminationForm({
                 <Label className="text-base">Working diagnoses</Label>
                 <div className="grid gap-3 sm:grid-cols-2">
                   {diagnosisKeys.map((key) => (
-                    <label
+                    <div
                       key={key}
                       className="flex cursor-pointer items-center gap-2 text-sm"
                     >
@@ -321,14 +323,12 @@ export function OphthalmicExaminationForm({
                         render={({ field }) => (
                           <Checkbox
                             checked={field.value}
-                            onCheckedChange={(v) =>
-                              field.onChange(v === true)
-                            }
+                            onCheckedChange={(v) => field.onChange(v === true)}
                           />
                         )}
                       />
                       {DX_LABELS[key]}
-                    </label>
+                    </div>
                   ))}
                 </div>
               </div>
@@ -385,9 +385,7 @@ export function OphthalmicExaminationForm({
             type="button"
             variant="outline"
             disabled={step >= STEPS.length - 1}
-            onClick={() =>
-              setStep((s) => Math.min(STEPS.length - 1, s + 1))
-            }
+            onClick={() => setStep((s) => Math.min(STEPS.length - 1, s + 1))}
           >
             Next
             <ChevronRight className="ml-1 size-4" />

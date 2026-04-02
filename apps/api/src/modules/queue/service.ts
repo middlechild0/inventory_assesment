@@ -77,9 +77,7 @@ export class QueueService {
       .from(visits)
       .innerJoin(departments, eq(visits.currentDepartmentId, departments.id))
       .innerJoin(visitTypes, eq(visits.visitTypeId, visitTypes.id))
-      .where(
-        eq(visits.id, input.visitId),
-      )
+      .where(eq(visits.id, input.visitId))
       .limit(1);
 
     if (!row) return null;

@@ -2,15 +2,14 @@
 
 import { Alert, AlertDescription, AlertTitle } from "@visyx/ui/alert";
 import { Loader2 } from "lucide-react";
-import { use } from "react";
-import { RouteGuard } from "@/app/auth/components/route-guard";
-import { useBranch } from "@/app/(dashboard)/dashboard/branch-context";
-import { trpc } from "@/trpc/client";
-import { useMemo } from "react";
+import { use, useMemo } from "react";
 import { toast } from "sonner";
+import { useBranch } from "@/app/(dashboard)/dashboard/branch-context";
 import { useAuth } from "@/app/auth/_hooks/use-auth";
-import { VisitPatientBanner } from "../../../../clinical/_components/visit-patient-banner";
+import { RouteGuard } from "@/app/auth/components/route-guard";
 import { ClinicalFormRenderer } from "@/components/clinical/ClinicalFormRenderer";
+import { trpc } from "@/trpc/client";
+import { VisitPatientBanner } from "../../../../clinical/_components/visit-patient-banner";
 
 export default function ClinicalVisitPage({
   params,
@@ -40,13 +39,11 @@ export default function ClinicalVisitPage({
     { enabled: Boolean(branchId) && Boolean(patientId) },
   );
 
-  const currentDepartmentCode =
-    modelQuery.data?.visit.currentDepartmentCode ?? "";
-
   const submissionsQuery = trpc.clinical.getVisitSubmissions.useQuery(
     { visitId },
     {
-      enabled: Boolean(branchId) && Boolean(visitId) && Boolean(modelQuery.data),
+      enabled:
+        Boolean(branchId) && Boolean(visitId) && Boolean(modelQuery.data),
     },
   );
   const invoiceQuery = trpc.billing.getInvoiceForVisit.useQuery(
@@ -73,12 +70,14 @@ export default function ClinicalVisitPage({
       toast.success("Charge added to invoice");
     },
   });
-  const updateManualLineItemMut = trpc.billing.updateManualLineItem.useMutation({
-    onSuccess: async () => {
-      await invalidateClinicalAndBilling();
-      toast.success("Charge updated");
+  const updateManualLineItemMut = trpc.billing.updateManualLineItem.useMutation(
+    {
+      onSuccess: async () => {
+        await invalidateClinicalAndBilling();
+        toast.success("Charge updated");
+      },
     },
-  });
+  );
   const issueInvoiceMut = trpc.billing.issueInvoice.useMutation({
     onSuccess: async () => {
       await invalidateClinicalAndBilling();
@@ -230,7 +229,9 @@ export default function ClinicalVisitPage({
           initialDataByDepartmentCode={initialByDept}
           savedDepartmentCodes={savedDepartmentCodes}
           stepChargeTotals={stepChargeTotals}
-          existingManualChargeByDepartmentCode={existingManualChargeByDepartmentCode}
+          existingManualChargeByDepartmentCode={
+            existingManualChargeByDepartmentCode
+          }
           invoiceSummary={
             invoiceQuery.data
               ? {
@@ -297,7 +298,12 @@ export default function ClinicalVisitPage({
                 }
               : undefined
           }
-          onSave={async ({ departmentCode, data, charge, lineItemIdToUpdate }) => {
+          onSave={async ({
+            departmentCode,
+            data,
+            charge,
+            lineItemIdToUpdate,
+          }) => {
             await saveSubmissionMut.mutateAsync({
               visitId,
               departmentCode,
@@ -330,4 +336,3 @@ export default function ClinicalVisitPage({
     </RouteGuard>
   );
 }
-

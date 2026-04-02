@@ -1,6 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
+import { Badge } from "@visyx/ui/badge";
 import { Button } from "@visyx/ui/button";
 import { Calendar } from "@visyx/ui/calendar";
 import { Card, CardContent, CardHeader, CardTitle } from "@visyx/ui/card";
@@ -8,7 +9,6 @@ import { Checkbox } from "@visyx/ui/checkbox";
 import { cn } from "@visyx/ui/cn";
 import { Input } from "@visyx/ui/input";
 import { Label } from "@visyx/ui/label";
-import { Badge } from "@visyx/ui/badge";
 import { Popover, PopoverContent, PopoverTrigger } from "@visyx/ui/popover";
 import {
   Select,
@@ -17,12 +17,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@visyx/ui/select";
+import { Textarea } from "@visyx/ui/textarea";
 import { format } from "date-fns";
 import { CalendarDays } from "lucide-react";
 import * as React from "react";
 import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
-import { Textarea } from "@visyx/ui/textarea";
 import { SimpleRichTextEditor } from "@/components/rich-text";
 
 type ClinicalFieldType =
@@ -307,7 +307,9 @@ export function ClinicalFormRenderer({
     setChargeFee(Boolean(existingChargeForActiveStep));
     setChargeServiceName(existingChargeForActiveStep?.serviceName ?? "");
     setChargeAmount(
-      existingChargeForActiveStep ? String(existingChargeForActiveStep.amount) : "",
+      existingChargeForActiveStep
+        ? String(existingChargeForActiveStep.amount)
+        : "",
     );
     setChargeQuantity(
       existingChargeForActiveStep
@@ -340,7 +342,11 @@ export function ClinicalFormRenderer({
     if (chargeFee) {
       const amount = Number(chargeAmount);
       const quantity = Number(chargeQuantity);
-      if (!chargeServiceName.trim() || !Number.isInteger(amount) || amount <= 0) {
+      if (
+        !chargeServiceName.trim() ||
+        !Number.isInteger(amount) ||
+        amount <= 0
+      ) {
         return;
       }
       if (!Number.isInteger(quantity) || quantity <= 0) {
@@ -395,7 +401,9 @@ export function ClinicalFormRenderer({
               className="rounded-full"
               onClick={() => setActiveDepartmentCode(s.departmentCode)}
             >
-              <span>{idx + 1}. {s.departmentCode}</span>
+              <span>
+                {idx + 1}. {s.departmentCode}
+              </span>
               {isSaved ? (
                 <Badge className="ml-2 bg-green-600 text-white hover:bg-green-600">
                   Saved
@@ -647,13 +655,15 @@ export function ClinicalFormRenderer({
                           </p>
                         </div>
                       ) : null}
-                      <label className="flex items-center gap-2">
+                      <div className="flex items-center gap-2">
                         <Checkbox
                           checked={chargeFee}
                           onCheckedChange={(v) => setChargeFee(v === true)}
                         />
-                        <span className="text-sm">Charge fee for this stage</span>
-                      </label>
+                        <span className="text-sm">
+                          Charge fee for this stage
+                        </span>
+                      </div>
 
                       {chargeFee ? (
                         <div className="grid gap-3 md:grid-cols-2">
@@ -661,7 +671,9 @@ export function ClinicalFormRenderer({
                             <Label>Service/Item name</Label>
                             <Input
                               value={chargeServiceName}
-                              onChange={(e) => setChargeServiceName(e.target.value)}
+                              onChange={(e) =>
+                                setChargeServiceName(e.target.value)
+                              }
                               placeholder="e.g. Consultation review"
                             />
                           </div>
@@ -681,7 +693,9 @@ export function ClinicalFormRenderer({
                               type="number"
                               min={1}
                               value={chargeQuantity}
-                              onChange={(e) => setChargeQuantity(e.target.value)}
+                              onChange={(e) =>
+                                setChargeQuantity(e.target.value)
+                              }
                             />
                           </div>
                           <div className="space-y-2 md:col-span-2">
@@ -701,338 +715,348 @@ export function ClinicalFormRenderer({
 
               {currentEditableDepartmentCode === "CASHIER" && invoiceSummary ? (
                 <div className="space-y-4">
-                <div className="overflow-hidden rounded-lg border border-border bg-card shadow-sm">
-                  {/* Receipt-style top edge */}
-                  <div
-                    className="h-1.5 border-b border-dashed border-border bg-muted/40"
-                    aria-hidden
-                  />
-                  <div className="border-b border-dashed border-border/80 px-5 pb-4 pt-5">
-                    <p className="text-center font-semibold uppercase tracking-[0.2em] text-muted-foreground text-xs">
-                      Invoice summary
-                    </p>
-                    <p className="mt-2 text-center text-lg font-semibold tracking-tight">
-                      {formatMoneyKes(invoiceSummary.totalAmount)}
-                    </p>
-                    <p className="mt-1 text-center text-xs text-muted-foreground">
-                      {invoiceSummary.status === "PAID"
-                        ? "Paid in full"
-                        : invoiceSummary.status === "ISSUED"
-                          ? "Awaiting payment"
-                          : `Status: ${invoiceSummary.status}`}
-                    </p>
-                    {(invoiceSummary.ticketNumber || invoiceSummary.patientLabel) && (
-                      <dl className="mt-4 space-y-1.5 text-xs text-muted-foreground">
-                        {invoiceSummary.ticketNumber ? (
-                          <div className="flex justify-between gap-4">
-                            <dt className="shrink-0">Ticket</dt>
-                            <dd className="text-right font-medium text-foreground tabular-nums">
-                              {invoiceSummary.ticketNumber}
-                            </dd>
-                          </div>
-                        ) : null}
-                        {invoiceSummary.patientLabel ? (
-                          <div className="flex justify-between gap-4">
-                            <dt className="shrink-0">Patient</dt>
-                            <dd className="text-right font-medium text-foreground">
-                              {invoiceSummary.patientLabel}
-                            </dd>
-                          </div>
-                        ) : null}
-                      </dl>
-                    )}
-                  </div>
-
-                  <div className="px-5 py-4">
-                    <div className="mb-3 flex items-baseline justify-between border-b border-border pb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                      <span>Description</span>
-                      <span className="tabular-nums">Amount</span>
-                    </div>
-                    <ul className="space-y-2.5">
-                      {(invoiceSummary.lineItems?.length ?? 0) > 0 ? (
-                        invoiceSummary.lineItems!.map((line, i) => (
-                          <li
-                            key={`${line.description}-${i}`}
-                            className="flex gap-3 text-sm leading-snug"
-                          >
-                            <div className="min-w-0 flex-1">
-                              <p className="font-medium text-foreground">
-                                {line.description}
-                              </p>
-                              <p className="text-xs text-muted-foreground">
-                                {line.quantity} × {formatMoneyKes(line.unitPrice)}
-                                {line.departmentCode
-                                  ? ` · ${line.departmentCode}`
-                                  : ""}
-                              </p>
-                            </div>
-                            <span className="shrink-0 tabular-nums font-medium text-foreground">
-                              {formatMoneyKes(line.total)}
-                            </span>
-                          </li>
-                        ))
-                      ) : (
-                        <li className="text-sm text-muted-foreground">
-                          No line items yet. Add charges from earlier steps or below.
-                        </li>
-                      )}
-                    </ul>
-                  </div>
-
-                  <div className="space-y-0 border-t-2 border-border bg-muted/30 px-5 py-4">
-                    <div className="flex justify-between text-sm">
-                      <span className="text-muted-foreground">Subtotal</span>
-                      <span className="tabular-nums font-medium">
+                  <div className="overflow-hidden rounded-lg border border-border bg-card shadow-sm">
+                    {/* Receipt-style top edge */}
+                    <div
+                      className="h-1.5 border-b border-dashed border-border bg-muted/40"
+                      aria-hidden
+                    />
+                    <div className="border-b border-dashed border-border/80 px-5 pb-4 pt-5">
+                      <p className="text-center font-semibold uppercase tracking-[0.2em] text-muted-foreground text-xs">
+                        Invoice summary
+                      </p>
+                      <p className="mt-2 text-center text-lg font-semibold tracking-tight">
                         {formatMoneyKes(invoiceSummary.totalAmount)}
-                      </span>
-                    </div>
-                    <div className="mt-2 flex justify-between text-sm">
-                      <span className="text-muted-foreground">Amount paid</span>
-                      <span className="tabular-nums font-medium text-foreground">
-                        {formatMoneyKes(invoiceSummary.amountPaid)}
-                      </span>
-                    </div>
-                    <div className="mt-3 flex items-baseline justify-between border-t border-dashed border-border pt-3">
-                      <span className="text-sm font-semibold uppercase tracking-wide text-foreground">
-                        Balance due
-                      </span>
-                      <span className="text-xl font-bold tabular-nums tracking-tight">
-                        {formatMoneyKes(
-                          Math.max(
-                            0,
-                            invoiceSummary.totalAmount -
-                              invoiceSummary.amountPaid,
-                          ),
-                        )}
-                      </span>
-                    </div>
-                    <p className="mt-3 text-center text-[11px] text-muted-foreground">
-                      {invoiceSummary.lineItemsCount} line item
-                      {invoiceSummary.lineItemsCount === 1 ? "" : "s"} · settle
-                      once at cashier
-                    </p>
-                  </div>
-                </div>
-
-                {(invoiceSummary.payments?.length ?? 0) > 0 ? (
-                  <Card>
-                    <CardHeader>
-                      <CardTitle className="text-sm">
-                        Payment history (audit)
-                      </CardTitle>
-                    </CardHeader>
-                    <CardContent className="space-y-3 text-sm">
-                      {invoiceSummary.payments!.map((p) => (
-                        <div
-                          key={p.id}
-                          className="rounded-md border border-border/80 bg-muted/20 p-3"
-                        >
-                          <div className="flex flex-wrap items-start justify-between gap-2">
-                            <span className="font-semibold tabular-nums">
-                              {formatMoneyKes(p.amount)}
-                            </span>
-                            <Badge variant="outline">{p.paymentMode}</Badge>
-                          </div>
-                          <dl className="mt-2 space-y-1 text-xs text-muted-foreground">
-                            <div className="flex justify-between gap-2">
-                              <dt>Receipt / ref</dt>
-                              <dd className="text-right font-medium text-foreground">
-                                {p.receiptNumber}
+                      </p>
+                      <p className="mt-1 text-center text-xs text-muted-foreground">
+                        {invoiceSummary.status === "PAID"
+                          ? "Paid in full"
+                          : invoiceSummary.status === "ISSUED"
+                            ? "Awaiting payment"
+                            : `Status: ${invoiceSummary.status}`}
+                      </p>
+                      {(invoiceSummary.ticketNumber ||
+                        invoiceSummary.patientLabel) && (
+                        <dl className="mt-4 space-y-1.5 text-xs text-muted-foreground">
+                          {invoiceSummary.ticketNumber ? (
+                            <div className="flex justify-between gap-4">
+                              <dt className="shrink-0">Ticket</dt>
+                              <dd className="text-right font-medium text-foreground tabular-nums">
+                                {invoiceSummary.ticketNumber}
                               </dd>
                             </div>
-                            {p.externalReference ? (
+                          ) : null}
+                          {invoiceSummary.patientLabel ? (
+                            <div className="flex justify-between gap-4">
+                              <dt className="shrink-0">Patient</dt>
+                              <dd className="text-right font-medium text-foreground">
+                                {invoiceSummary.patientLabel}
+                              </dd>
+                            </div>
+                          ) : null}
+                        </dl>
+                      )}
+                    </div>
+
+                    <div className="px-5 py-4">
+                      <div className="mb-3 flex items-baseline justify-between border-b border-border pb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                        <span>Description</span>
+                        <span className="tabular-nums">Amount</span>
+                      </div>
+                      <ul className="space-y-2.5">
+                        {(invoiceSummary.lineItems?.length ?? 0) > 0 ? (
+                          invoiceSummary.lineItems!.map((line, i) => (
+                            <li
+                              key={`${line.description}-${i}`}
+                              className="flex gap-3 text-sm leading-snug"
+                            >
+                              <div className="min-w-0 flex-1">
+                                <p className="font-medium text-foreground">
+                                  {line.description}
+                                </p>
+                                <p className="text-xs text-muted-foreground">
+                                  {line.quantity} ×{" "}
+                                  {formatMoneyKes(line.unitPrice)}
+                                  {line.departmentCode
+                                    ? ` · ${line.departmentCode}`
+                                    : ""}
+                                </p>
+                              </div>
+                              <span className="shrink-0 tabular-nums font-medium text-foreground">
+                                {formatMoneyKes(line.total)}
+                              </span>
+                            </li>
+                          ))
+                        ) : (
+                          <li className="text-sm text-muted-foreground">
+                            No line items yet. Add charges from earlier steps or
+                            below.
+                          </li>
+                        )}
+                      </ul>
+                    </div>
+
+                    <div className="space-y-0 border-t-2 border-border bg-muted/30 px-5 py-4">
+                      <div className="flex justify-between text-sm">
+                        <span className="text-muted-foreground">Subtotal</span>
+                        <span className="tabular-nums font-medium">
+                          {formatMoneyKes(invoiceSummary.totalAmount)}
+                        </span>
+                      </div>
+                      <div className="mt-2 flex justify-between text-sm">
+                        <span className="text-muted-foreground">
+                          Amount paid
+                        </span>
+                        <span className="tabular-nums font-medium text-foreground">
+                          {formatMoneyKes(invoiceSummary.amountPaid)}
+                        </span>
+                      </div>
+                      <div className="mt-3 flex items-baseline justify-between border-t border-dashed border-border pt-3">
+                        <span className="text-sm font-semibold uppercase tracking-wide text-foreground">
+                          Balance due
+                        </span>
+                        <span className="text-xl font-bold tabular-nums tracking-tight">
+                          {formatMoneyKes(
+                            Math.max(
+                              0,
+                              invoiceSummary.totalAmount -
+                                invoiceSummary.amountPaid,
+                            ),
+                          )}
+                        </span>
+                      </div>
+                      <p className="mt-3 text-center text-[11px] text-muted-foreground">
+                        {invoiceSummary.lineItemsCount} line item
+                        {invoiceSummary.lineItemsCount === 1 ? "" : "s"} ·
+                        settle once at cashier
+                      </p>
+                    </div>
+                  </div>
+
+                  {(invoiceSummary.payments?.length ?? 0) > 0 ? (
+                    <Card>
+                      <CardHeader>
+                        <CardTitle className="text-sm">
+                          Payment history (audit)
+                        </CardTitle>
+                      </CardHeader>
+                      <CardContent className="space-y-3 text-sm">
+                        {invoiceSummary.payments!.map((p) => (
+                          <div
+                            key={p.id}
+                            className="rounded-md border border-border/80 bg-muted/20 p-3"
+                          >
+                            <div className="flex flex-wrap items-start justify-between gap-2">
+                              <span className="font-semibold tabular-nums">
+                                {formatMoneyKes(p.amount)}
+                              </span>
+                              <Badge variant="outline">{p.paymentMode}</Badge>
+                            </div>
+                            <dl className="mt-2 space-y-1 text-xs text-muted-foreground">
                               <div className="flex justify-between gap-2">
-                                <dt>Transaction code</dt>
+                                <dt>Receipt / ref</dt>
                                 <dd className="text-right font-medium text-foreground">
-                                  {p.externalReference}
+                                  {p.receiptNumber}
                                 </dd>
                               </div>
-                            ) : null}
-                            <div className="flex justify-between gap-2">
-                              <dt>Collected by</dt>
-                              <dd className="text-right text-foreground">
-                                {p.collectorName}
-                                <span className="text-muted-foreground">
-                                  {" "}
-                                  ({p.collectorRoleSnapshot})
-                                </span>
-                              </dd>
-                            </div>
-                            <div className="flex justify-between gap-2">
-                              <dt>When</dt>
-                              <dd className="text-right">
-                                {typeof p.collectedAt === "string"
-                                  ? p.collectedAt
-                                  : format(
-                                      p.collectedAt,
-                                      "yyyy-MM-dd HH:mm",
-                                    )}
-                              </dd>
-                            </div>
-                            {p.notes ? (
-                              <div className="pt-1 text-foreground">
-                                Note: {p.notes}
+                              {p.externalReference ? (
+                                <div className="flex justify-between gap-2">
+                                  <dt>Transaction code</dt>
+                                  <dd className="text-right font-medium text-foreground">
+                                    {p.externalReference}
+                                  </dd>
+                                </div>
+                              ) : null}
+                              <div className="flex justify-between gap-2">
+                                <dt>Collected by</dt>
+                                <dd className="text-right text-foreground">
+                                  {p.collectorName}
+                                  <span className="text-muted-foreground">
+                                    {" "}
+                                    ({p.collectorRoleSnapshot})
+                                  </span>
+                                </dd>
                               </div>
-                            ) : null}
-                          </dl>
-                        </div>
-                      ))}
-                    </CardContent>
-                  </Card>
-                ) : null}
+                              <div className="flex justify-between gap-2">
+                                <dt>When</dt>
+                                <dd className="text-right">
+                                  {typeof p.collectedAt === "string"
+                                    ? p.collectedAt
+                                    : format(p.collectedAt, "yyyy-MM-dd HH:mm")}
+                                </dd>
+                              </div>
+                              {p.notes ? (
+                                <div className="pt-1 text-foreground">
+                                  Note: {p.notes}
+                                </div>
+                              ) : null}
+                            </dl>
+                          </div>
+                        ))}
+                      </CardContent>
+                    </Card>
+                  ) : null}
 
-                {cashierBilling && invoiceSummary.status === "DRAFT" ? (
-                  <Card>
-                    <CardHeader>
-                      <CardTitle className="text-sm">
-                        Close invoice (finalize bill)
-                      </CardTitle>
-                    </CardHeader>
-                    <CardContent className="space-y-3">
-                      <p className="text-sm text-muted-foreground">
-                        Lock line items and move to payment. No further charge edits
-                        after this until cashier adjustments (if permitted).
-                      </p>
-                      {cashierBilling.canIssueInvoice ? (
-                        <Button
-                          type="button"
-                          disabled={cashierBilling.issueInvoicePending}
-                          onClick={() => void cashierBilling.onIssueInvoice()}
-                        >
-                          {cashierBilling.issueInvoicePending
-                            ? "Closing…"
-                            : "Close invoice & issue bill"}
-                        </Button>
-                      ) : (
-                        <p className="text-sm text-amber-700 dark:text-amber-400">
-                          You need billing permission to close this invoice.
+                  {cashierBilling && invoiceSummary.status === "DRAFT" ? (
+                    <Card>
+                      <CardHeader>
+                        <CardTitle className="text-sm">
+                          Close invoice (finalize bill)
+                        </CardTitle>
+                      </CardHeader>
+                      <CardContent className="space-y-3">
+                        <p className="text-sm text-muted-foreground">
+                          Lock line items and move to payment. No further charge
+                          edits after this until cashier adjustments (if
+                          permitted).
                         </p>
-                      )}
-                    </CardContent>
-                  </Card>
-                ) : null}
+                        {cashierBilling.canIssueInvoice ? (
+                          <Button
+                            type="button"
+                            disabled={cashierBilling.issueInvoicePending}
+                            onClick={() => void cashierBilling.onIssueInvoice()}
+                          >
+                            {cashierBilling.issueInvoicePending
+                              ? "Closing…"
+                              : "Close invoice & issue bill"}
+                          </Button>
+                        ) : (
+                          <p className="text-sm text-amber-700 dark:text-amber-400">
+                            You need billing permission to close this invoice.
+                          </p>
+                        )}
+                      </CardContent>
+                    </Card>
+                  ) : null}
 
-                {cashierBilling &&
-                invoiceSummary.status === "ISSUED" &&
-                Math.max(
-                  0,
-                  invoiceSummary.totalAmount - invoiceSummary.amountPaid,
-                ) > 0 ? (
-                  <Card>
-                    <CardHeader>
-                      <CardTitle className="text-sm">
-                        Record payment (who collects is saved)
-                      </CardTitle>
-                    </CardHeader>
-                    <CardContent className="space-y-4">
-                      <div className="rounded-md border bg-muted/30 p-3 text-sm">
-                        <div className="flex justify-between">
-                          <span className="text-muted-foreground">
-                            Amount to collect (full balance)
-                          </span>
-                          <span className="font-bold tabular-nums">
-                            {formatMoneyKes(
-                              Math.max(
-                                0,
-                                invoiceSummary.totalAmount -
-                                  invoiceSummary.amountPaid,
-                              ),
-                            )}
-                          </span>
-                        </div>
-                      </div>
-                      {cashierBilling.canRecordPayment ? (
-                        <div className="grid gap-4 md:grid-cols-2">
-                          <div className="space-y-2">
-                            <Label>Payment method</Label>
-                            <Select
-                              value={payMode}
-                              onValueChange={(v) =>
-                                setPayMode(
-                                  v as "CASH" | "MPESA" | "CARD" | "INSURANCE",
-                                )
-                              }
-                            >
-                              <SelectTrigger className="bg-background">
-                                <SelectValue />
-                              </SelectTrigger>
-                              <SelectContent>
-                                <SelectItem value="CASH">Cash</SelectItem>
-                                <SelectItem value="MPESA">M-Pesa</SelectItem>
-                                <SelectItem value="CARD">Card</SelectItem>
-                                <SelectItem value="INSURANCE">
-                                  Insurance
-                                </SelectItem>
-                              </SelectContent>
-                            </Select>
-                          </div>
-                          <div className="space-y-2">
-                            <Label>Receipt number</Label>
-                            <Input
-                              className="bg-background"
-                              value={payReceipt}
-                              onChange={(e) => setPayReceipt(e.target.value)}
-                              placeholder="Official receipt #"
-                            />
-                          </div>
-                          <div className="space-y-2 md:col-span-2">
-                            <Label>Transaction / external reference</Label>
-                            <Input
-                              className="bg-background"
-                              value={payExternalRef}
-                              onChange={(e) => setPayExternalRef(e.target.value)}
-                              placeholder="e.g. M-Pesa transaction ID"
-                            />
-                          </div>
-                          <div className="space-y-2 md:col-span-2">
-                            <Label>Notes (optional)</Label>
-                            <Textarea
-                              className="bg-background min-h-[72px]"
-                              value={payNotes}
-                              onChange={(e) => setPayNotes(e.target.value)}
-                              placeholder="Any extra context for audit"
-                            />
-                          </div>
-                          <div className="md:col-span-2">
-                            <Button
-                              type="button"
-                              disabled={cashierBilling.recordPaymentPending}
-                              onClick={() => {
-                                const bal = Math.max(
+                  {cashierBilling &&
+                  invoiceSummary.status === "ISSUED" &&
+                  Math.max(
+                    0,
+                    invoiceSummary.totalAmount - invoiceSummary.amountPaid,
+                  ) > 0 ? (
+                    <Card>
+                      <CardHeader>
+                        <CardTitle className="text-sm">
+                          Record payment (who collects is saved)
+                        </CardTitle>
+                      </CardHeader>
+                      <CardContent className="space-y-4">
+                        <div className="rounded-md border bg-muted/30 p-3 text-sm">
+                          <div className="flex justify-between">
+                            <span className="text-muted-foreground">
+                              Amount to collect (full balance)
+                            </span>
+                            <span className="font-bold tabular-nums">
+                              {formatMoneyKes(
+                                Math.max(
                                   0,
                                   invoiceSummary.totalAmount -
                                     invoiceSummary.amountPaid,
-                                );
-                                if (!payReceipt.trim() || bal <= 0) return;
-                                void cashierBilling.onRecordPayment({
-                                  amount: bal,
-                                  paymentMode: payMode,
-                                  receiptNumber: payReceipt.trim(),
-                                  externalReference: payExternalRef.trim() || undefined,
-                                  notes: payNotes.trim() || undefined,
-                                });
-                              }}
-                            >
-                              {cashierBilling.recordPaymentPending
-                                ? "Recording…"
-                                : "Record payment & mark paid"}
-                            </Button>
+                                ),
+                              )}
+                            </span>
                           </div>
                         </div>
-                      ) : (
-                        <p className="text-sm text-amber-700 dark:text-amber-400">
-                          You need permission to record payments.
-                        </p>
-                      )}
-                    </CardContent>
-                  </Card>
-                ) : null}
+                        {cashierBilling.canRecordPayment ? (
+                          <div className="grid gap-4 md:grid-cols-2">
+                            <div className="space-y-2">
+                              <Label>Payment method</Label>
+                              <Select
+                                value={payMode}
+                                onValueChange={(v) =>
+                                  setPayMode(
+                                    v as
+                                      | "CASH"
+                                      | "MPESA"
+                                      | "CARD"
+                                      | "INSURANCE",
+                                  )
+                                }
+                              >
+                                <SelectTrigger className="bg-background">
+                                  <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  <SelectItem value="CASH">Cash</SelectItem>
+                                  <SelectItem value="MPESA">M-Pesa</SelectItem>
+                                  <SelectItem value="CARD">Card</SelectItem>
+                                  <SelectItem value="INSURANCE">
+                                    Insurance
+                                  </SelectItem>
+                                </SelectContent>
+                              </Select>
+                            </div>
+                            <div className="space-y-2">
+                              <Label>Receipt number</Label>
+                              <Input
+                                className="bg-background"
+                                value={payReceipt}
+                                onChange={(e) => setPayReceipt(e.target.value)}
+                                placeholder="Official receipt #"
+                              />
+                            </div>
+                            <div className="space-y-2 md:col-span-2">
+                              <Label>Transaction / external reference</Label>
+                              <Input
+                                className="bg-background"
+                                value={payExternalRef}
+                                onChange={(e) =>
+                                  setPayExternalRef(e.target.value)
+                                }
+                                placeholder="e.g. M-Pesa transaction ID"
+                              />
+                            </div>
+                            <div className="space-y-2 md:col-span-2">
+                              <Label>Notes (optional)</Label>
+                              <Textarea
+                                className="bg-background min-h-[72px]"
+                                value={payNotes}
+                                onChange={(e) => setPayNotes(e.target.value)}
+                                placeholder="Any extra context for audit"
+                              />
+                            </div>
+                            <div className="md:col-span-2">
+                              <Button
+                                type="button"
+                                disabled={cashierBilling.recordPaymentPending}
+                                onClick={() => {
+                                  const bal = Math.max(
+                                    0,
+                                    invoiceSummary.totalAmount -
+                                      invoiceSummary.amountPaid,
+                                  );
+                                  if (!payReceipt.trim() || bal <= 0) return;
+                                  void cashierBilling.onRecordPayment({
+                                    amount: bal,
+                                    paymentMode: payMode,
+                                    receiptNumber: payReceipt.trim(),
+                                    externalReference:
+                                      payExternalRef.trim() || undefined,
+                                    notes: payNotes.trim() || undefined,
+                                  });
+                                }}
+                              >
+                                {cashierBilling.recordPaymentPending
+                                  ? "Recording…"
+                                  : "Record payment & mark paid"}
+                              </Button>
+                            </div>
+                          </div>
+                        ) : (
+                          <p className="text-sm text-amber-700 dark:text-amber-400">
+                            You need permission to record payments.
+                          </p>
+                        )}
+                      </CardContent>
+                    </Card>
+                  ) : null}
 
-                {cashierBilling && invoiceSummary.status === "PAID" ? (
-                  <p className="text-center text-sm font-medium text-green-700 dark:text-green-400">
-                    Invoice fully paid — no further collection needed.
-                  </p>
-                ) : null}
+                  {cashierBilling && invoiceSummary.status === "PAID" ? (
+                    <p className="text-center text-sm font-medium text-green-700 dark:text-green-400">
+                      Invoice fully paid — no further collection needed.
+                    </p>
+                  ) : null}
                 </div>
               ) : null}
 

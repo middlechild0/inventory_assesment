@@ -569,7 +569,9 @@ export const invoiceLineItems = pgTable("invoice_line_items", {
     .references(() => invoices.id, { onDelete: "cascade" }),
 
   // The catalog item being billed
-  billableItemId: integer("billable_item_id").references(() => billableItems.id),
+  billableItemId: integer("billable_item_id").references(
+    () => billableItems.id,
+  ),
   isManual: boolean("is_manual").default(false).notNull(),
   enteredById: uuid("entered_by_id").references(() => userProfiles.userId),
   chargeNote: text("charge_note"),

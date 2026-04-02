@@ -18,9 +18,7 @@ export function VisitPatientBanner({
   registeredAt,
 }: VisitPatientBannerProps) {
   const when =
-    typeof registeredAt === "string"
-      ? new Date(registeredAt)
-      : registeredAt;
+    typeof registeredAt === "string" ? new Date(registeredAt) : registeredAt;
 
   return (
     <Card className="border-border/80 bg-muted/20">

@@ -1,6 +1,7 @@
 "use client";
 
 import { Badge } from "@visyx/ui/badge";
+import { Button } from "@visyx/ui/button";
 import {
   Card,
   CardContent,
@@ -8,7 +9,6 @@ import {
   CardHeader,
   CardTitle,
 } from "@visyx/ui/card";
-import { Button } from "@visyx/ui/button";
 import {
   Table,
   TableBody,
@@ -18,9 +18,9 @@ import {
   TableRow,
 } from "@visyx/ui/table";
 import { format } from "date-fns";
-import { trpc } from "@/trpc/client";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/app/auth/_hooks/use-auth";
+import { trpc } from "@/trpc/client";
 
 const ACTIVE_VISIT_STATUSES = new Set(["WAITING", "IN_PROGRESS", "ON_HOLD"]);
 

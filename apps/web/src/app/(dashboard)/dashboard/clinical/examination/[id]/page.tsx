@@ -2,11 +2,11 @@
 
 import { Alert, AlertDescription, AlertTitle } from "@visyx/ui/alert";
 import { Loader2 } from "lucide-react";
-import { use, useEffect, useRef } from "react";
-import { RouteGuard } from "@/app/auth/components/route-guard";
-import { useBranch } from "@/app/(dashboard)/dashboard/branch-context";
-import { trpc } from "@/trpc/client";
 import { useRouter } from "next/navigation";
+import { use, useEffect, useRef } from "react";
+import { useBranch } from "@/app/(dashboard)/dashboard/branch-context";
+import { RouteGuard } from "@/app/auth/components/route-guard";
+import { trpc } from "@/trpc/client";
 
 export default function ClinicalExaminationPage({
   params,
@@ -58,6 +58,16 @@ function ClinicalExaminationBody({
   const didRedirectRef = useRef(false);
   const visitPatientId =
     (visitQuery.data as { patientId?: string } | undefined)?.patientId ?? "";
+
+  // Redirect effect must be declared before any early returns.
+  useEffect(() => {
+    if (didRedirectRef.current) return;
+    if (!branchId) return;
+    if (!visitPatientId) return;
+
+    didRedirectRef.current = true;
+    router.replace(`/dashboard/patients/${visitPatientId}/clinical/${visitId}`);
+  }, [branchId, router, visitId, visitPatientId]);
 
   if (!branchId) {
     return (
@@ -112,15 +122,6 @@ function ClinicalExaminationBody({
       </Alert>
     );
   }
-
-  useEffect(() => {
-    if (didRedirectRef.current) return;
-    if (!branchId) return;
-    if (!visitPatientId) return;
-
-    didRedirectRef.current = true;
-    router.replace(`/dashboard/patients/${visitPatientId}/clinical/${visitId}`);
-  }, [branchId, router, visitId, visitPatientId]);
 
   // Render a neutral state while Next transitions.
   return (
