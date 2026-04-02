@@ -15,7 +15,7 @@ import { sql } from "drizzle-orm";
 import { db } from "../client";
 import { userProfiles } from "../schema";
 
-const SUPERADMIN_EMAIL = "festusgitahik@gmail.com";
+const SUPERADMIN_EMAIL = "admin@greatbatianopticaleyeclinic.com";
 
 export async function seed() {
   console.log("Seeding superadmin user...");
@@ -43,8 +43,8 @@ export async function seed() {
     .values({
       userId: authUser.id,
       email: authUser.email,
-      firstName: "Festus",
-      lastName: "Gitahi",
+      firstName: "Batian",
+      lastName: "Optical Clinic",
       isSuperuser: true,
       isActive: true,
     })
