@@ -1,3 +1,5 @@
+# Single compose file at repo root. Coolify: use this path with base directory = repo root.
+# Local: `docker compose up --build` (or `docker compose -f compose.yaml up --build`).
 name: visyx
 
 services:
@@ -11,8 +13,8 @@ services:
   api:
     image: ${API_IMAGE:-visyx-api}
     build:
-      context: ..
-      dockerfile: api.Dockerfile
+      context: .
+      dockerfile: docker/api.Dockerfile
     restart: unless-stopped
     depends_on:
       migrate:
@@ -29,8 +31,8 @@ services:
   web:
     image: ${WEB_IMAGE:-visyx-web}
     build:
-      context: ..
-      dockerfile: web.Dockerfile
+      context: .
+      dockerfile: docker/web.Dockerfile
       args:
         NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL}
         NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL}
