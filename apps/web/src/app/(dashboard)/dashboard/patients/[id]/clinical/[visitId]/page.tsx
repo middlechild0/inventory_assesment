@@ -2,7 +2,7 @@
 
 import { Alert, AlertDescription, AlertTitle } from "@visyx/ui/alert";
 import { Loader2 } from "lucide-react";
-import { use, useMemo } from "react";
+import { use, useEffect, useMemo } from "react";
 import { toast } from "sonner";
 import { useBranch } from "@/app/(dashboard)/dashboard/branch-context";
 import { useAuth } from "@/app/auth/_hooks/use-auth";
@@ -17,7 +17,7 @@ export default function ClinicalVisitPage({
   params: Promise<{ id: string; visitId: string }>;
 }) {
   const { id: patientId, visitId } = use(params);
-  const { activeBranchId: branchId } = useBranch();
+  const { activeBranchId: branchId, branches } = useBranch();
 
   const utils = trpc.useUtils();
   const { hasPermission } = useAuth();
@@ -53,14 +53,16 @@ export default function ClinicalVisitPage({
 
   const saveSubmissionMut = trpc.clinical.saveSubmission.useMutation({
     onSuccess: async (_data, variables) => {
-      void utils.clinical.getSubmission.invalidate({
-        visitId: variables.visitId,
-        departmentCode: variables.departmentCode,
-      });
-      void utils.clinical.getVisitSubmissions.invalidate({
-        visitId: variables.visitId,
-      });
-      await invalidateClinicalAndBilling();
+      await Promise.all([
+        utils.clinical.getSubmission.invalidate({
+          visitId: variables.visitId,
+          departmentCode: variables.departmentCode,
+        }),
+        utils.clinical.getVisitSubmissions.invalidate({
+          visitId: variables.visitId,
+        }),
+        invalidateClinicalAndBilling(),
+      ]);
       toast.success("Clinical step saved");
     },
   });
@@ -88,6 +90,78 @@ export default function ClinicalVisitPage({
     onSuccess: async () => {
       await invalidateClinicalAndBilling();
       toast.success("Payment recorded");
+    },
+  });
+  const debugCanEditClinical = hasPermission("clinical:create_consultation");
+  const debugCanViewClinical = hasPermission("clinical:view_consultations");
+  const debugCanRecordPayment = hasPermission("billing:record_payment");
+  const debugCanEditInvoice = hasPermission("billing:edit_invoice");
+  const debugCanEditPatient = hasPermission("patients:edit");
+  const debugCurrentDepartmentCode =
+    modelQuery.data?.visit.currentDepartmentCode ?? "";
+  const debugWorkflowDepartmentCodes =
+    modelQuery.data?.steps.map((s) => s.departmentCode) ?? [];
+  const debugClinicalDepartmentCodes = debugWorkflowDepartmentCodes.filter(
+    (code) => code !== "RECEPTION" && code !== "CASHIER",
+  );
+  const debugCanAccessCashierStep =
+    debugCanRecordPayment || debugCanEditInvoice;
+  const debugAllowedDepartmentCodes = Array.from(
+    new Set([
+      ...(debugCanEditClinical ? debugClinicalDepartmentCodes : []),
+      ...(debugCanEditPatient ? ["RECEPTION"] : []),
+      ...(debugCanAccessCashierStep ? ["CASHIER"] : []),
+    ]),
+  );
+
+  useEffect(() => {
+    // Debug visibility and route-access permission checks for this page.
+    console.groupCollapsed(
+      `[ClinicalPermissionDebug] visit=${visitId} patient=${patientId}`,
+    );
+    console.log("RouteGuard required permissions (any):", [
+      "clinical:create_consultation",
+      "billing:record_payment",
+      "billing:edit_invoice",
+      "patients:edit",
+    ]);
+    console.table({
+      "clinical:create_consultation": debugCanEditClinical,
+      "clinical:view_consultations": debugCanViewClinical,
+      "billing:record_payment": debugCanRecordPayment,
+      "billing:edit_invoice": debugCanEditInvoice,
+      "patients:edit": debugCanEditPatient,
+      currentDepartmentCode: debugCurrentDepartmentCode,
+      workflowDepartmentCodes: debugWorkflowDepartmentCodes.join(", "),
+      canAccessCashierStep: debugCanAccessCashierStep,
+      allowedDepartmentCodes: debugAllowedDepartmentCodes.join(", "),
+    });
+    console.groupEnd();
+  }, [
+    debugAllowedDepartmentCodes,
+    debugCanAccessCashierStep,
+    debugCanEditClinical,
+    debugCanEditInvoice,
+    debugCanEditPatient,
+    debugCanRecordPayment,
+    debugCanViewClinical,
+    debugWorkflowDepartmentCodes,
+    debugCurrentDepartmentCode,
+    patientId,
+    visitId,
+  ]);
+  const advanceWorkflowMut = trpc.queue.advanceWorkflow.useMutation({
+    onSuccess: async (result) => {
+      await Promise.all([
+        invalidateClinicalAndBilling(),
+        utils.queue.getGlobalOverview.invalidate(),
+        utils.queue.getDepartmentPool.invalidate(),
+      ]);
+      toast.success(
+        result.completed
+          ? "Step saved. Visit workflow completed."
+          : "Step saved. Moved to next workflow stage.",
+      );
     },
   });
 
@@ -188,6 +262,7 @@ export default function ClinicalVisitPage({
 
   const patient = patientQuery.data;
   const patientName = `${patient.firstName} ${patient.lastName}`;
+  const activeBranch = branches.find((b) => b.id === branchId);
 
   const model = modelQuery.data;
   const steps = model.steps.map((s) => ({
@@ -199,13 +274,38 @@ export default function ClinicalVisitPage({
 
   const currentStepIndex =
     model.currentStepIndex >= 0 ? model.currentStepIndex : 0;
+  const currentDepartmentCode = model.visit.currentDepartmentCode;
+
+  const canEditClinical = hasPermission("clinical:create_consultation");
+  const canEditReceptionStep = hasPermission("patients:edit");
+  const canAccessCashierStep =
+    hasPermission("billing:record_payment") ||
+    hasPermission("billing:edit_invoice");
+  const workflowDepartmentCodes = model.steps.map((s) => s.departmentCode);
+  const clinicalDepartmentCodes = workflowDepartmentCodes.filter(
+    (code) => code !== "RECEPTION" && code !== "CASHIER",
+  );
+  const allowedDepartmentCodes = Array.from(
+    new Set([
+      ...(canEditClinical ? clinicalDepartmentCodes : []),
+      ...(canEditReceptionStep ? ["RECEPTION"] : []),
+      ...(canAccessCashierStep ? ["CASHIER"] : []),
+    ]),
+  );
 
   // Build initial values for the editable step from the API submission (if any).
   // Read-only steps will show "—" until we wire full step submission fetching.
   const initialByDept = initialDataByDepartmentCode;
 
   return (
-    <RouteGuard required="clinical:create_consultation">
+    <RouteGuard
+      required={[
+        "clinical:create_consultation",
+        "billing:record_payment",
+        "billing:edit_invoice",
+        "patients:edit",
+      ]}
+    >
       <div className="mx-auto max-w-4xl space-y-8">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">
@@ -229,6 +329,7 @@ export default function ClinicalVisitPage({
           initialDataByDepartmentCode={initialByDept}
           savedDepartmentCodes={savedDepartmentCodes}
           stepChargeTotals={stepChargeTotals}
+          allowedDepartmentCodes={allowedDepartmentCodes}
           existingManualChargeByDepartmentCode={
             existingManualChargeByDepartmentCode
           }
@@ -242,6 +343,8 @@ export default function ClinicalVisitPage({
                   lineItemsCount: invoiceQuery.data.lineItems.length,
                   ticketNumber: model.visit.ticketNumber ?? undefined,
                   patientLabel: `${patient.firstName} ${patient.lastName} · ${patient.patientNumber}`,
+                  hospitalName: "VISYX Hospital",
+                  branchName: activeBranch?.name,
                   lineItems: invoiceQuery.data.lineItems.map((li) => ({
                     description: li.billableItemName,
                     quantity: li.quantity,
@@ -286,14 +389,24 @@ export default function ClinicalVisitPage({
                     });
                   },
                   onRecordPayment: async (input) => {
-                    await recordPaymentMut.mutateAsync({
+                    const result = await recordPaymentMut.mutateAsync({
                       invoiceId: invoiceQuery.data!.invoice.id,
                       amount: input.amount,
                       paymentMode: input.paymentMode,
-                      receiptNumber: input.receiptNumber,
                       externalReference: input.externalReference,
                       notes: input.notes,
                     });
+                    const payment = result.payment;
+                    if (!payment) {
+                      throw new Error("Payment was not recorded");
+                    }
+                    return {
+                      receiptNumber: payment.receiptNumber,
+                      paymentMode: payment.paymentMode,
+                      externalReference: payment.externalReference,
+                      notes: payment.notes,
+                      collectedAt: payment.collectedAt,
+                    };
                   },
                 }
               : undefined
@@ -329,6 +442,12 @@ export default function ClinicalVisitPage({
                   note: charge.note,
                 });
               }
+            }
+            if (
+              model.visit.status !== "DONE" &&
+              departmentCode === currentDepartmentCode
+            ) {
+              await advanceWorkflowMut.mutateAsync({ visitId });
             }
           }}
         />
