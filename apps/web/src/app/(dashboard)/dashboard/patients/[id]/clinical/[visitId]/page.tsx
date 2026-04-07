@@ -396,12 +396,16 @@ export default function ClinicalVisitPage({
                       externalReference: input.externalReference,
                       notes: input.notes,
                     });
+                    const payment = result.payment;
+                    if (!payment) {
+                      throw new Error("Payment was not recorded");
+                    }
                     return {
-                      receiptNumber: result.payment.receiptNumber,
-                      paymentMode: result.payment.paymentMode,
-                      externalReference: result.payment.externalReference,
-                      notes: result.payment.notes,
-                      collectedAt: result.payment.collectedAt,
+                      receiptNumber: payment.receiptNumber,
+                      paymentMode: payment.paymentMode,
+                      externalReference: payment.externalReference,
+                      notes: payment.notes,
+                      collectedAt: payment.collectedAt,
                     };
                   },
                 }
