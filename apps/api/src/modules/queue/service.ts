@@ -13,7 +13,7 @@ import {
   visits,
   visitTypes,
 } from "@visyx/db/schema";
-import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import type {
   GetDepartmentPoolInput,
   GetVisitContextInput,
@@ -21,6 +21,32 @@ import type {
   TransferPatientInput,
   UpdateVisitStatusInput,
 } from "./schemas";
+
+function workflowProgressFromVisit(args: {
+  workflowSteps: unknown;
+  currentDepartmentCode: string | null;
+}) {
+  const steps = Array.isArray(args.workflowSteps)
+    ? (args.workflowSteps as string[])
+    : [];
+  const total = steps.length;
+  if (total === 0) {
+    return {
+      workflowStepIndex: 0,
+      workflowStepCount: 0,
+      workflowProgressPercent: 0,
+    };
+  }
+  const code = args.currentDepartmentCode ?? "";
+  const idx = code ? steps.indexOf(code) : -1;
+  const zeroBased = idx >= 0 ? idx : 0;
+  const percent = Math.round(((zeroBased + 1) / total) * 100);
+  return {
+    workflowStepIndex: zeroBased + 1,
+    workflowStepCount: total,
+    workflowProgressPercent: Math.min(100, Math.max(0, percent)),
+  };
+}
 
 export class QueueService {
   /**
@@ -55,7 +81,7 @@ export class QueueService {
   }
 
   /**
-   * Fetches all actively waiting patients in a specific department for today.
+   * Fetches all incomplete patients in a specific department.
    */
   /**
    * Resolves a visit to patient and queue metadata for clinical workflows.
@@ -91,15 +117,15 @@ export class QueueService {
   }
 
   async getDepartmentPool(input: GetDepartmentPoolInput) {
-    const todayStr = new Date().toISOString().split("T")[0];
-
-    return db
+    const rows = await db
       .select({
         id: visits.id,
         ticketNumber: visits.ticketNumber,
         priority: visits.priority,
         status: visits.status,
         registeredAt: visits.registeredAt,
+        currentDepartmentCode: departments.code,
+        workflowSteps: visitTypes.workflowSteps,
         patient: {
           id: patients.id,
           firstName: patients.firstName,
@@ -118,18 +144,30 @@ export class QueueService {
         and(
           eq(visits.branchId, input.branchId),
           eq(departments.code, input.departmentCode),
-          eq(visits.status, "WAITING"),
-          sql`DATE(${visits.registeredAt}) = ${todayStr}`,
+          inArray(visits.status, ["WAITING", "IN_PROGRESS", "ON_HOLD"]),
         ),
       )
       .orderBy(desc(visits.priority), visits.registeredAt);
+
+    return rows.map((row) => {
+      const { currentDepartmentCode, workflowSteps, ...rest } = row;
+      const progress = workflowProgressFromVisit({
+        workflowSteps,
+        currentDepartmentCode,
+      });
+      return {
+        ...rest,
+        workflowStepIndex: progress.workflowStepIndex,
+        workflowStepCount: progress.workflowStepCount,
+        workflowProgressPercent: progress.workflowProgressPercent,
+      };
+    });
   }
 
   /**
    * Fetches the global overview for receptionists and managers.
    */
   async getGlobalOverview(branchId: number) {
-    const todayStr = new Date().toISOString().split("T")[0];
     const results = await db
       .select({
         id: visits.id,
@@ -138,17 +176,19 @@ export class QueueService {
         priority: visits.priority,
         patientId: visits.patientId,
         patientName: sql<string>`${patients.firstName} || ' ' || ${patients.lastName}`,
+        visitTypeName: visitTypes.name,
         departmentName: departments.name,
         departmentCode: departments.code,
+        workflowSteps: visitTypes.workflowSteps,
       })
       .from(visits)
       .innerJoin(patients, eq(visits.patientId, patients.id))
       .innerJoin(departments, eq(visits.currentDepartmentId, departments.id))
+      .innerJoin(visitTypes, eq(visits.visitTypeId, visitTypes.id))
       .where(
         and(
           eq(visits.branchId, branchId),
-          ne(visits.status, "DONE"),
-          sql`DATE(${visits.registeredAt}) = ${todayStr}`,
+          inArray(visits.status, ["WAITING", "IN_PROGRESS", "ON_HOLD"]),
         ),
       )
       .orderBy(visits.registeredAt);
@@ -166,9 +206,22 @@ export class QueueService {
           };
         }
 
-        // Exclude redundant fields from patient object
-        const { departmentName, departmentCode, ...patientData } = visit;
-        acc[code]!.patients.push(patientData);
+        const {
+          departmentName,
+          departmentCode,
+          workflowSteps,
+          ...patientRest
+        } = visit;
+        const progress = workflowProgressFromVisit({
+          workflowSteps,
+          currentDepartmentCode: departmentCode,
+        });
+        acc[code]!.patients.push({
+          ...patientRest,
+          workflowStepIndex: progress.workflowStepIndex,
+          workflowStepCount: progress.workflowStepCount,
+          workflowProgressPercent: progress.workflowProgressPercent,
+        });
         return acc;
       },
       {} as Record<
@@ -176,10 +229,16 @@ export class QueueService {
         {
           name: string;
           code: string;
-          patients: Omit<
-            (typeof results)[0],
-            "departmentName" | "departmentCode"
-          >[];
+          patients: Array<
+            Omit<
+              (typeof results)[0],
+              "departmentName" | "departmentCode" | "workflowSteps"
+            > & {
+              workflowStepIndex: number;
+              workflowStepCount: number;
+              workflowProgressPercent: number;
+            }
+          >;
         }
       >,
     );

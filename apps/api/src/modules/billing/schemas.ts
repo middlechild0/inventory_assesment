@@ -56,7 +56,6 @@ export const RecordPaymentSchema = z.object({
   invoiceId: z.string().uuid(),
   amount: z.number().int().positive(),
   paymentMode: z.enum(["CASH", "MPESA", "CARD", "INSURANCE"]),
-  receiptNumber: z.string().trim().min(1),
   externalReference: z.string().trim().max(255).optional(),
   notes: z.string().trim().max(1000).optional(),
 });

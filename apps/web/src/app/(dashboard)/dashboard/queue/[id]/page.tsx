@@ -19,6 +19,12 @@ export default function DepartmentQueuePage({
   const { id: departmentCode } = use(params);
   const decodedDepartmentCode = decodeURIComponent(departmentCode);
   const { activeBranchId: branchId } = useBranch();
+  const canOpenWorkflow = hasPermission([
+    "clinical:create_consultation",
+    "billing:record_payment",
+    "billing:edit_invoice",
+    "patients:edit",
+  ]);
 
   // Fetch the specific department pool
   const { data, isLoading, error } = trpc.queue.getDepartmentPool.useQuery(
@@ -43,6 +49,10 @@ export default function DepartmentQueuePage({
         status: p.status,
         priority: p.priority,
         patientName: `${p.patient.firstName} ${p.patient.lastName}`,
+        visitTypeName: p.visitType.name,
+        workflowStepIndex: p.workflowStepIndex,
+        workflowStepCount: p.workflowStepCount,
+        workflowProgressPercent: p.workflowProgressPercent,
       })),
     };
   }, [data, decodedDepartmentCode]);
@@ -82,7 +92,7 @@ export default function DepartmentQueuePage({
         <QueueDepartmentCard
           department={parsedDepartment}
           onClickPatient={(patient) => {
-            if (hasPermission("clinical:create_consultation")) {
+            if (canOpenWorkflow) {
               router.push(
                 `/dashboard/patients/${patient.patientId}/clinical/${patient.id}`,
               );

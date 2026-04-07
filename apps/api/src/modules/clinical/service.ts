@@ -1,3 +1,4 @@
+import { TRPCError } from "@trpc/server";
 import { db } from "@visyx/db/client";
 import {
   clinicalSubmissions,
@@ -144,28 +145,91 @@ export class ClinicalService {
     },
     submittedById: string,
   ) {
-    const [saved] = await db
-      .insert(clinicalSubmissions)
-      .values({
-        visitId: input.visitId,
-        departmentCode: input.departmentCode,
-        data: input.data as any,
-        submittedById,
-      })
-      .onConflictDoUpdate({
-        target: [
-          clinicalSubmissions.visitId,
-          clinicalSubmissions.departmentCode,
-        ],
-        set: {
+    return await db.transaction(async (tx) => {
+      const [visitRow] = await tx
+        .select({
+          id: visits.id,
+          workflowSteps: visitTypes.workflowSteps,
+        })
+        .from(visits)
+        .innerJoin(visitTypes, eq(visits.visitTypeId, visitTypes.id))
+        .where(eq(visits.id, input.visitId))
+        .limit(1);
+
+      if (!visitRow) {
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "Visit not found",
+        });
+      }
+
+      const workflowSteps = (visitRow.workflowSteps ?? []) as string[];
+      const stepIndex = workflowSteps.indexOf(input.departmentCode);
+      if (stepIndex === -1) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: `${input.departmentCode} is not part of this visit's workflow.`,
+        });
+      }
+
+      const priorCodes = workflowSteps.slice(0, stepIndex);
+      if (priorCodes.length > 0) {
+        const existing = await tx
+          .select({
+            departmentCode: clinicalSubmissions.departmentCode,
+          })
+          .from(clinicalSubmissions)
+          .where(
+            and(
+              eq(clinicalSubmissions.visitId, input.visitId),
+              inArray(clinicalSubmissions.departmentCode, priorCodes),
+            ),
+          );
+        const savedCodes = new Set(existing.map((r) => r.departmentCode));
+        for (const code of priorCodes) {
+          if (!savedCodes.has(code)) {
+            throw new TRPCError({
+              code: "BAD_REQUEST",
+              message:
+                "Save earlier workflow steps in order before saving this step.",
+            });
+          }
+        }
+      }
+
+      const [saved] = await tx
+        .insert(clinicalSubmissions)
+        .values({
+          visitId: input.visitId,
+          departmentCode: input.departmentCode,
           data: input.data as any,
           submittedById,
-          updatedAt: new Date(),
-        },
-      })
-      .returning();
+        })
+        .onConflictDoUpdate({
+          target: [
+            clinicalSubmissions.visitId,
+            clinicalSubmissions.departmentCode,
+          ],
+          set: {
+            data: input.data as any,
+            submittedById,
+            updatedAt: new Date(),
+          },
+        })
+        .returning();
 
-    return saved;
+      if (stepIndex === workflowSteps.length - 1 && workflowSteps.length > 0) {
+        await tx
+          .update(visits)
+          .set({
+            status: "DONE",
+            completedAt: new Date(),
+          })
+          .where(eq(visits.id, input.visitId));
+      }
+
+      return saved;
+    });
   }
 }
 

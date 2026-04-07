@@ -2,6 +2,7 @@ import { TRPCError } from "@trpc/server";
 import { db } from "@visyx/db/client";
 import {
   billableItems,
+  branches,
   departments,
   invoiceLineItemOverrides,
   invoiceLineItems,
@@ -69,6 +70,33 @@ async function recomputeInvoiceTotal(
       updatedAt: new Date(),
     })
     .where(eq(invoices.id, invoiceId));
+}
+
+function toReceiptToken(value: string | null | undefined, fallback: string) {
+  const cleaned = (value ?? "")
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, "")
+    .slice(0, 6);
+  return cleaned || fallback;
+}
+
+function generateReceiptNumber(params: {
+  hospitalName: string;
+  branchCode?: string | null;
+  branchName?: string | null;
+  invoiceId: string;
+}) {
+  const hospitalToken = toReceiptToken(params.hospitalName, "HOSP");
+  const branchToken = toReceiptToken(
+    params.branchCode ?? params.branchName,
+    "MAIN",
+  );
+  const year = new Date().getFullYear();
+  const invoiceToken = params.invoiceId
+    .replace(/-/g, "")
+    .slice(0, 6)
+    .toUpperCase();
+  return `${hospitalToken}-${branchToken}-${year}-${invoiceToken}`;
 }
 
 export class BillingService {
@@ -622,6 +650,24 @@ export class BillingService {
         });
       }
 
+      const [visitBranch] = await tx
+        .select({
+          branchCode: branches.code,
+          branchName: branches.name,
+        })
+        .from(invoices)
+        .innerJoin(visits, eq(invoices.visitId, visits.id))
+        .leftJoin(branches, eq(visits.branchId, branches.id))
+        .where(eq(invoices.id, input.invoiceId))
+        .limit(1);
+
+      const receiptNumber = generateReceiptNumber({
+        hospitalName: "VISYX",
+        branchCode: visitBranch?.branchCode,
+        branchName: visitBranch?.branchName,
+        invoiceId: input.invoiceId,
+      });
+
       // Insert the payment record
       const [newPayment] = await tx
         .insert(payments)
@@ -629,7 +675,7 @@ export class BillingService {
           invoiceId: input.invoiceId,
           amount: input.amount,
           paymentMode: input.paymentMode,
-          receiptNumber: input.receiptNumber,
+          receiptNumber,
           collectedById,
           collectorRoleSnapshot,
           externalReference: input.externalReference,

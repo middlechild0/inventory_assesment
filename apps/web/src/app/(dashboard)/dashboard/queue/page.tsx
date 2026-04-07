@@ -42,6 +42,12 @@ export default function QueueGlobalOverviewPage() {
   }
 
   const departments = data ?? [];
+  const canOpenWorkflow = hasPermission([
+    "clinical:create_consultation",
+    "billing:record_payment",
+    "billing:edit_invoice",
+    "patients:edit",
+  ]);
 
   return (
     <div className="space-y-6">
@@ -49,14 +55,14 @@ export default function QueueGlobalOverviewPage() {
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Queue Overview</h1>
           <p className="text-muted-foreground">
-            Live patient progress and waitlist times across all departments.
+            Live patient progress across all incomplete visits by department.
           </p>
         </div>
       </div>
 
       {departments.length === 0 ? (
         <div className="flex flex-col items-center justify-center space-y-3 py-24 text-muted-foreground rounded-lg border border-dashed">
-          <p className="text-lg">No active patients in the queue for today.</p>
+          <p className="text-lg">No incomplete visits in the queue.</p>
         </div>
       ) : (
         <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 items-stretch">
@@ -65,7 +71,7 @@ export default function QueueGlobalOverviewPage() {
               <QueueDepartmentCard
                 department={dept}
                 onClickPatient={(patient) => {
-                  if (hasPermission("clinical:create_consultation")) {
+                  if (canOpenWorkflow) {
                     router.push(
                       `/dashboard/patients/${patient.patientId}/clinical/${patient.id}`,
                     );
