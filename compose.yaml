@@ -1,3 +1,5 @@
+# Single compose file at repo root. Coolify: use this path with base directory = repo root.
+# Local: `docker compose up --build` (or `docker compose -f compose.yaml up --build`).
 name: visyx
 
 services:
@@ -11,8 +13,8 @@ services:
   api:
     image: ${API_IMAGE:-visyx-api}
     build:
-      context: ..
-      dockerfile: api.Dockerfile
+      context: .
+      dockerfile: docker/api.Dockerfile
     restart: unless-stopped
     depends_on:
       migrate:
@@ -29,10 +31,11 @@ services:
   web:
     image: ${WEB_IMAGE:-visyx-web}
     build:
-      context: ..
-      dockerfile: web.Dockerfile
+      context: .
+      dockerfile: docker/web.Dockerfile
       args:
         NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL}
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL}
         NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL}
         NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY}
     restart: unless-stopped
@@ -40,8 +43,11 @@ services:
       NODE_ENV: production
       PORT: 3000
       NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL}
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL}
       NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL}
       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY}
+      # Server-side tRPC: call API on the compose network (optional; avoids hairpin via public URL)
+      API_INTERNAL_URL: ${API_INTERNAL_URL:-http://api:3003}
     ports:
       - "3000:3000"
     depends_on:
