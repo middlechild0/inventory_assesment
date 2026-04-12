@@ -43,6 +43,8 @@ export type CashierBillingActions = {
     paymentMode: "CASH" | "MPESA" | "CARD" | "INSURANCE";
     externalReference?: string;
     notes?: string;
+    insuranceProviderId?: number;
+    insuranceProviderSchemeId?: number;
   }) => Promise<{
     receiptNumber: string;
     paymentMode: "CASH" | "MPESA" | "CARD" | "INSURANCE";

@@ -8,6 +8,8 @@ import { inventoryRouter } from "../../modules/inventory/router";
 import { patientsRouter } from "../../modules/patients/router";
 import { pricingRouter } from "../../modules/pricing/router";
 import { queueRouter } from "../../modules/queue/router";
+import { insuranceClaimsRouter } from "../../modules/insurance-claims/router";
+import { reportingRouter } from "../../modules/reporting/router";
 import { staffRouter } from "../../modules/staff/router";
 import { workflowRouter } from "../../modules/workflow/router";
 import { publicProcedure, router } from "../init";
@@ -31,6 +33,8 @@ export const appRouter = router({
   workflow: workflowRouter,
   catalog: catalogRouter,
   pricing: pricingRouter,
+  reporting: reportingRouter,
+  insuranceClaims: insuranceClaimsRouter,
 });
 
 export type AppRouter = typeof appRouter;

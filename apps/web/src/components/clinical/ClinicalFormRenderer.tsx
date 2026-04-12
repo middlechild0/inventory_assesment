@@ -46,10 +46,13 @@ export type {
 type ClinicalFormRendererProps = {
   steps: ClinicalTemplateStep[];
   currentStepIndex: number;
+  /** When true, shows saved clinical data only (no billing, no save). */
+  readOnly?: boolean;
   allowedDepartmentCodes?: string[];
   savedDepartmentCodes?: Set<string>;
   invoiceSummary?: InvoiceSummary;
   cashierBilling?: CashierBillingActions;
+  insuranceProviderOptions?: { id: number; name: string }[];
   stepChargeTotals?: Record<string, number>;
   existingManualChargeByDepartmentCode?: Record<
     string,
@@ -65,7 +68,7 @@ type ClinicalFormRendererProps = {
     string,
     Record<string, unknown> | undefined
   >;
-  onSave: (payload: {
+  onSave?: (payload: {
     departmentCode: string;
     data: Record<string, unknown>;
     lineItemIdToUpdate?: number;
@@ -131,9 +134,43 @@ function getDefaultValueForField(
   return "";
 }
 
+function ReadonlyClinicalFieldValue({
+  field,
+  raw,
+}: {
+  field: ClinicalTemplateField;
+  raw: unknown;
+}) {
+  if (field.type === "checkbox") {
+    if (raw === true) return <span>Yes</span>;
+    if (raw === false) return <span>No</span>;
+    return <span className="text-muted-foreground">—</span>;
+  }
+  if (raw === undefined || raw === null || raw === "") {
+    return <span className="text-muted-foreground">—</span>;
+  }
+  if (field.type === "richtext" || field.type === "textarea") {
+    const html = String(raw);
+    if (!html.trim()) {
+      return <span className="text-muted-foreground">—</span>;
+    }
+    return (
+      <div
+        className="prose prose-sm dark:prose-invert max-w-none rounded-md border bg-muted/30 p-3"
+        // Clinical HTML is authored by staff; display only.
+        dangerouslySetInnerHTML={{ __html: html }}
+      />
+    );
+  }
+  return (
+    <span className="whitespace-pre-wrap">{String(raw)}</span>
+  );
+}
+
 export function ClinicalFormRenderer({
   steps,
   currentStepIndex,
+  readOnly = false,
   allowedDepartmentCodes,
   savedDepartmentCodes,
   invoiceSummary,
@@ -142,6 +179,7 @@ export function ClinicalFormRenderer({
   initialDataByDepartmentCode,
   onSave,
   cashierBilling,
+  insuranceProviderOptions,
 }: ClinicalFormRendererProps) {
   const SHARED_CLINICAL_FORM_CODES = new Set([
     "TRIAGE",
@@ -290,6 +328,7 @@ export function ClinicalFormRenderer({
             .every((s) => savedDepartmentCodes?.has(s.departmentCode) ?? false);
 
   const handleSave = form.handleSubmit(async (values) => {
+    if (!onSave) return;
     if (!editableStep) return;
     if (!priorWorkflowStepsSaved) return;
     const data: Record<string, unknown> = {};
@@ -340,6 +379,72 @@ export function ClinicalFormRenderer({
   const completedCount = (steps ?? []).filter((s) =>
     savedDepartmentCodes?.has(s.departmentCode),
   ).length;
+
+  const readOnlyExisting =
+    editableStep && activeDepartmentCode
+      ? initialDataByDepartmentCode?.[activeDepartmentCode]
+      : undefined;
+
+  if (readOnly) {
+    return (
+      <div className="space-y-4">
+        {visibleSteps.length === 0 ? (
+          <Card>
+            <CardContent className="py-6 text-sm text-muted-foreground">
+              No workflow steps for this visit.
+            </CardContent>
+          </Card>
+        ) : null}
+
+        <StepNavigation
+          steps={visibleSteps}
+          currentDepartmentCode={currentDepartmentCode}
+          activeDepartmentCode={activeDepartmentCode}
+          savedDepartmentCodes={savedDepartmentCodes}
+          onSelectStep={setActiveDepartmentCode}
+        />
+
+        <Card>
+          <CardContent className="py-3 text-sm text-muted-foreground">
+            Read-only: clinical data recorded for this visit. Switch steps above
+            to review each department.
+          </CardContent>
+        </Card>
+
+        {editableStep ? (
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">
+                {activeDepartmentCode}
+                {savedDepartmentCodes?.has(activeDepartmentCode) ? (
+                  <span className="ml-2 text-sm font-normal text-muted-foreground">
+                    (saved)
+                  </span>
+                ) : (
+                  <span className="ml-2 text-sm font-normal text-muted-foreground">
+                    (no submission)
+                  </span>
+                )}
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-6">
+              {editableTemplateSchema.fields.map((field) => {
+                const raw = readOnlyExisting?.[field.key];
+                return (
+                  <div key={field.key} className="space-y-2">
+                    <Label className="text-muted-foreground">{field.label}</Label>
+                    <div className="text-sm">
+                      <ReadonlyClinicalFieldValue field={field} raw={raw} />
+                    </div>
+                  </div>
+                );
+              })}
+            </CardContent>
+          </Card>
+        ) : null}
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4">
@@ -596,6 +701,7 @@ export function ClinicalFormRenderer({
                 <CashierBillingSection
                   invoiceSummary={invoiceSummary}
                   cashierBilling={cashierBilling}
+                  insuranceProviderOptions={insuranceProviderOptions}
                 />
               ) : null}
 

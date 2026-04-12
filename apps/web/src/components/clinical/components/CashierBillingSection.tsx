@@ -25,12 +25,15 @@ import {
 import { Textarea } from "@visyx/ui/textarea";
 import { format } from "date-fns";
 import * as React from "react";
+import { toast } from "sonner";
 import { formatMoneyKes } from "./formatters";
 import type { CashierBillingActions, InvoiceSummary } from "./types";
 
 type CashierBillingSectionProps = {
   invoiceSummary: InvoiceSummary;
   cashierBilling?: CashierBillingActions;
+  /** Required to record INSURANCE payments — active providers from settings. */
+  insuranceProviderOptions?: { id: number; name: string }[];
 };
 
 type PrintableReceipt = {
@@ -87,28 +90,75 @@ function buildReceiptHtml(
   <title>Receipt ${escapeHtml(receipt.receiptNumber)}</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    body { background: #f0f0f0; display: flex; justify-content: center; padding: 20px; font-family: "Courier New", Courier, monospace; }
-    .receipt { width: 320px; background: #fff; border: 1px solid #ccc; color: #111; font-size: 12px; padding: 18px 16px 24px; }
-    .header { text-align: center; margin-bottom: 10px; }
-    .name { font-size: 15px; font-weight: 700; letter-spacing: 1px; color: #1a5fb4; text-transform: uppercase; }
-    .sub { font-size: 11px; color: #444; margin-top: 2px; text-transform: uppercase; }
-    .contact { font-size: 10px; color: #666; margin-top: 3px; }
-    .dashed { border: none; border-top: 1px dashed #aaa; margin: 10px 0; }
-    .solid { border: none; border-top: 1px solid #111; margin: 10px 0; }
-    .row { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 3px; }
-    .label { color: #444; }
-    .section-head { display: flex; justify-content: space-between; font-weight: 700; color: #444; font-size: 11px; margin-bottom: 6px; }
-    .item { display: flex; justify-content: space-between; margin-bottom: 6px; }
-    .desc { flex: 1; }
-    .qty { width: 30px; text-align: center; }
-    .amt { width: 85px; text-align: right; }
-    .total-row { display: flex; justify-content: space-between; font-size: 15px; font-weight: 700; margin-top: 4px; }
+    /* ~80mm thermal: printable strip is ~72mm; monospace reads clearly on small printers */
+    body {
+      background: #e8e8e8;
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      padding: 20px 12px;
+      font-family: ui-monospace, "Cascadia Code", "Courier New", Courier, monospace;
+      font-size: 13px;
+      line-height: 1.35;
+      color: #111;
+      -webkit-font-smoothing: antialiased;
+    }
+    .receipt {
+      width: 72mm;
+      max-width: 100%;
+      margin-left: auto;
+      margin-right: auto;
+      background: #fff;
+      border: 1px solid #bbb;
+      padding: 14px 10px 18px;
+      font-size: 13px;
+    }
+    .header { text-align: center; margin-bottom: 12px; }
+    .name {
+      font-size: 17px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      color: #1a5fb4;
+      text-transform: uppercase;
+      line-height: 1.2;
+    }
+    .sub { font-size: 12px; color: #333; margin-top: 4px; text-transform: uppercase; letter-spacing: 0.04em; font-weight: 600; }
+    .contact { font-size: 11px; color: #555; margin-top: 4px; font-weight: 600; }
+    .dashed { border: none; border-top: 1px dashed #888; margin: 10px 0; }
+    .solid { border: none; border-top: 2px solid #111; margin: 10px 0; }
+    .row { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 4px; font-size: 12px; }
+    .label { color: #333; font-weight: 600; }
+    .section-head {
+      display: flex; justify-content: space-between; font-weight: 800; color: #222;
+      font-size: 11px; letter-spacing: 0.08em; margin-bottom: 8px;
+    }
+    .item { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 7px; gap: 6px; font-size: 12px; }
+    .desc { flex: 1; min-width: 0; word-wrap: break-word; }
+    .qty { width: 28px; flex-shrink: 0; text-align: center; font-weight: 600; }
+    .amt { width: 78px; flex-shrink: 0; text-align: right; font-weight: 600; }
+    .total-row {
+      display: flex; justify-content: space-between; align-items: baseline;
+      font-size: 16px; font-weight: 800; margin-top: 6px; letter-spacing: 0.02em;
+    }
     .total-row span:last-child { color: #1a5fb4; }
-    .footer { text-align: center; font-size: 10px; color: #555; line-height: 1.6; margin-top: 6px; }
-    .official { color: #1a5fb4; font-weight: 700; margin-top: 6px; }
+    .footer { text-align: center; font-size: 11px; color: #444; line-height: 1.5; margin-top: 8px; }
+    .official { color: #1a5fb4; font-weight: 800; margin-top: 8px; letter-spacing: 0.06em; font-size: 12px; }
     @media print {
-      body { background: #fff; padding: 0; }
-      .receipt { border: none; width: 100%; }
+      @page { margin: 6mm; size: auto; }
+      body {
+        background: #fff;
+        padding: 0;
+        display: block;
+      }
+      .receipt {
+        width: 72mm;
+        max-width: none;
+        margin: 0 auto;
+        border: none;
+        padding: 4mm 3mm 6mm;
+        box-shadow: none;
+      }
     }
   </style>
 </head>
@@ -152,12 +202,14 @@ function buildReceiptHtml(
 export function CashierBillingSection({
   invoiceSummary,
   cashierBilling,
+  insuranceProviderOptions = [],
 }: CashierBillingSectionProps) {
   const [payMode, setPayMode] = React.useState<
     "CASH" | "MPESA" | "CARD" | "INSURANCE"
   >("CASH");
   const [payExternalRef, setPayExternalRef] = React.useState("");
   const [payNotes, setPayNotes] = React.useState("");
+  const [insuranceProviderId, setInsuranceProviderId] = React.useState("");
   const [receiptDialogOpen, setReceiptDialogOpen] = React.useState(false);
   const [printableReceipt, setPrintableReceipt] =
     React.useState<PrintableReceipt | null>(null);
@@ -166,7 +218,18 @@ export function CashierBillingSection({
     setPayExternalRef("");
     setPayNotes("");
     setPayMode("CASH");
+    setInsuranceProviderId("");
   }, [invoiceSummary.invoiceId, invoiceSummary.status]);
+
+  const selectedInsuranceProviderId = Number.parseInt(insuranceProviderId, 10);
+  const insuranceProviderValid =
+    Number.isFinite(selectedInsuranceProviderId) &&
+    selectedInsuranceProviderId > 0 &&
+    insuranceProviderOptions.some((p) => p.id === selectedInsuranceProviderId);
+  /** Insurance payments require a configured provider and an explicit selection. */
+  const cannotRecordInsurancePayment =
+    payMode === "INSURANCE" &&
+    (insuranceProviderOptions.length === 0 || !insuranceProviderValid);
 
   const handlePrintReceipt = React.useCallback(() => {
     if (!printableReceipt) return;
@@ -456,6 +519,41 @@ export function CashierBillingSection({
                     </SelectContent>
                   </Select>
                 </div>
+                {payMode === "INSURANCE" ? (
+                  <div className="space-y-2 md:col-span-2">
+                    <Label>
+                      Insurance provider{" "}
+                      <span className="text-destructive" title="Required">
+                        *
+                      </span>
+                    </Label>
+                    <Select
+                      value={insuranceProviderId}
+                      onValueChange={setInsuranceProviderId}
+                      required
+                    >
+                      <SelectTrigger
+                        className="bg-background"
+                        aria-required
+                      >
+                        <SelectValue placeholder="Select provider" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {insuranceProviderOptions.map((p) => (
+                          <SelectItem key={p.id} value={String(p.id)}>
+                            {p.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    {insuranceProviderOptions.length === 0 ? (
+                      <p className="text-muted-foreground text-xs">
+                        No active providers — add them under Settings → Insurance
+                        providers.
+                      </p>
+                    ) : null}
+                  </div>
+                ) : null}
                 <div className="space-y-2 md:col-span-2">
                   <Label>Transaction / external reference</Label>
                   <Input
@@ -477,19 +575,40 @@ export function CashierBillingSection({
                 <div className="md:col-span-2">
                   <Button
                     type="button"
-                    disabled={cashierBilling.recordPaymentPending}
+                    disabled={
+                      cashierBilling.recordPaymentPending ||
+                      cannotRecordInsurancePayment
+                    }
                     onClick={() => {
                       const bal = Math.max(
                         0,
                         invoiceSummary.totalAmount - invoiceSummary.amountPaid,
                       );
                       if (bal <= 0) return;
+                      if (payMode === "INSURANCE") {
+                        const pid = Number.parseInt(insuranceProviderId, 10);
+                        if (
+                          !Number.isFinite(pid) ||
+                          pid <= 0 ||
+                          !insuranceProviderOptions.some((p) => p.id === pid)
+                        ) {
+                          toast.error("Select an insurance provider.");
+                          return;
+                        }
+                      }
                       void (async () => {
+                        const pid =
+                          payMode === "INSURANCE"
+                            ? Number.parseInt(insuranceProviderId, 10)
+                            : undefined;
                         const result = await cashierBilling.onRecordPayment({
                           amount: bal,
                           paymentMode: payMode,
                           externalReference: payExternalRef.trim() || undefined,
                           notes: payNotes.trim() || undefined,
+                          ...(payMode === "INSURANCE" && pid
+                            ? { insuranceProviderId: pid }
+                            : {}),
                         });
                         setPrintableReceipt({
                           receiptNumber: result.receiptNumber,
