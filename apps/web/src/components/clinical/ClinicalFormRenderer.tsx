@@ -6,6 +6,13 @@ import { Calendar } from "@visyx/ui/calendar";
 import { Card, CardContent, CardHeader, CardTitle } from "@visyx/ui/card";
 import { Checkbox } from "@visyx/ui/checkbox";
 import { cn } from "@visyx/ui/cn";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@visyx/ui/dialog";
 import { Input } from "@visyx/ui/input";
 import { Label } from "@visyx/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@visyx/ui/popover";
@@ -22,6 +29,7 @@ import * as React from "react";
 import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
 import { SimpleRichTextEditor } from "@/components/rich-text";
+import { trpc } from "@/trpc/client";
 import { CashierBillingSection } from "./components/CashierBillingSection";
 import { NoStepPermissionCard } from "./components/NoStepPermissionCard";
 import { StageChargesCard } from "./components/StageChargesCard";
@@ -68,6 +76,8 @@ type ClinicalFormRendererProps = {
     string,
     Record<string, unknown> | undefined
   >;
+  patientId?: string;
+  branchId?: number;
   onSave?: (payload: {
     departmentCode: string;
     data: Record<string, unknown>;
@@ -124,6 +134,102 @@ function buildZodShape(fields: ClinicalTemplateField[]) {
   return z.object(shape);
 }
 
+/** Convert stored HTML (richtext) to readable plain text for dialogs — never render HTML. */
+function htmlStringToPlainText(html: string): string {
+  const trimmed = html.trim();
+  if (!trimmed) return "";
+  if (typeof document !== "undefined") {
+    const doc = new DOMParser().parseFromString(trimmed, "text/html");
+    const text = doc.body?.textContent ?? "";
+    return text.replace(/\s+/g, " ").trim();
+  }
+  return trimmed
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function stringLooksLikeHtml(s: string): boolean {
+  return /<[a-z][\s\S]*>/i.test(s.trim());
+}
+
+function humanizeClinicalFieldKey(key: string): string {
+  const spaced = key
+    .replace(/_/g, " ")
+    .replace(/([a-z])([A-Z])/g, "$1 $2");
+  if (!spaced.length) return key;
+  return spaced.charAt(0).toUpperCase() + spaced.slice(1);
+}
+
+function clinicalValueToPlainText(value: unknown, depth = 0): string {
+  if (value === null || value === undefined) return "—";
+  if (typeof value === "boolean") return value ? "Yes" : "No";
+  if (typeof value === "number") return String(value);
+  if (typeof value === "string") {
+    const t = value.trim();
+    if (!t) return "—";
+    if (stringLooksLikeHtml(t)) return htmlStringToPlainText(t) || "—";
+    return t;
+  }
+  if (Array.isArray(value)) {
+    if (value.length === 0) return "—";
+    return value
+      .map((item) => clinicalValueToPlainText(item, depth + 1))
+      .join(", ");
+  }
+  if (typeof value === "object") {
+    const entries = Object.entries(value as Record<string, unknown>);
+    if (entries.length === 0) return "—";
+    if (depth >= 4) {
+      try {
+        return JSON.stringify(value);
+      } catch {
+        return "[object]";
+      }
+    }
+    return entries
+      .map(
+        ([k, v]) =>
+          `${humanizeClinicalFieldKey(k)}: ${clinicalValueToPlainText(v, depth + 1)}`,
+      )
+      .join("\n");
+  }
+  return String(value);
+}
+
+function VisitHistorySubmissionDataPlain({ data }: { data: unknown }) {
+  if (data === null || data === undefined) {
+    return <p className="text-sm text-muted-foreground">—</p>;
+  }
+  if (typeof data !== "object" || Array.isArray(data)) {
+    return (
+      <p className="whitespace-pre-wrap text-sm text-foreground">
+        {clinicalValueToPlainText(data)}
+      </p>
+    );
+  }
+  const entries = Object.entries(data as Record<string, unknown>).filter(
+    ([, v]) => v !== undefined,
+  );
+  if (entries.length === 0) {
+    return <p className="text-sm text-muted-foreground">—</p>;
+  }
+  return (
+    <dl className="space-y-2 text-sm">
+      {entries.map(([key, value]) => (
+        <div key={key}>
+          <dt className="font-medium text-foreground">
+            {humanizeClinicalFieldKey(key)}
+          </dt>
+          <dd className="whitespace-pre-wrap text-muted-foreground">
+            {clinicalValueToPlainText(value)}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 function getDefaultValueForField(
   field: ClinicalTemplateField,
   existing?: unknown,
@@ -177,6 +283,8 @@ export function ClinicalFormRenderer({
   stepChargeTotals,
   existingManualChargeByDepartmentCode,
   initialDataByDepartmentCode,
+  patientId,
+  branchId,
   onSave,
   cashierBilling,
   insuranceProviderOptions,
@@ -185,7 +293,6 @@ export function ClinicalFormRenderer({
     "TRIAGE",
     "OPTICIAN",
     "TECHNICIAN",
-    "DOCTOR",
   ]);
   const currentDepartmentCode = steps[currentStepIndex]?.departmentCode ?? "";
   const allowedDepartmentCodeSet = React.useMemo(
@@ -214,6 +321,10 @@ export function ClinicalFormRenderer({
   const [chargeAmount, setChargeAmount] = React.useState("");
   const [chargeQuantity, setChargeQuantity] = React.useState("1");
   const [chargeNote, setChargeNote] = React.useState("");
+  const [historyDialogOpen, setHistoryDialogOpen] = React.useState(false);
+  const [selectedHistoryVisitId, setSelectedHistoryVisitId] = React.useState<
+    string | null
+  >(null);
 
   React.useEffect(() => {
     if (!visibleSteps.length) {
@@ -376,9 +487,35 @@ export function ClinicalFormRenderer({
   const isActiveStepSaved = savedDepartmentCodes?.has(activeStepCode) ?? false;
   const activeStepChargeTotal = stepChargeTotals?.[activeStepCode] ?? 0;
   const isInvoiceSettled = invoiceSummary?.status === "PAID";
+  const isCompactEyeForm = new Set([
+    "DOCTOR",
+    "TRIAGE",
+    "TECHNICIAN",
+    "OPTICIAN",
+  ]).has(currentEditableDepartmentCode ?? "");
   const completedCount = (steps ?? []).filter((s) =>
     savedDepartmentCodes?.has(s.departmentCode),
   ).length;
+  const visitHistoryQuery = trpc.patients.getVisitHistory.useQuery(
+    {
+      patientId: patientId ?? "",
+      branchId,
+      limit: 20,
+      activeOnly: false,
+    },
+    {
+      enabled: isCompactEyeForm && Boolean(patientId),
+    },
+  );
+  const selectedHistoryVisit =
+    visitHistoryQuery.data?.find((visit) => visit.id === selectedHistoryVisitId) ??
+    null;
+  const visitHistoryDetailsQuery = trpc.clinical.getVisitHistoryDetails.useQuery(
+    { visitId: selectedHistoryVisitId ?? "" },
+    {
+      enabled: historyDialogOpen && Boolean(selectedHistoryVisitId),
+    },
+  );
 
   const readOnlyExisting =
     editableStep && activeDepartmentCode
@@ -482,200 +619,463 @@ export function ClinicalFormRenderer({
           </CardHeader>
           <CardContent className="space-y-6">
             <form onSubmit={handleSave} className="space-y-6">
-              <div className="flex flex-wrap gap-3">
-                {editableTemplateSchema.fields.map((field) => {
-                  const fieldKey = field.key;
-                  if (field.type === "checkbox") {
-                    return (
-                      <label
-                        key={fieldKey}
-                        htmlFor={fieldKey}
-                        className={cn(
-                          "flex w-full items-center gap-2 rounded-md border px-3 py-2",
-                          "sm:w-[calc(50%-0.5rem)]",
-                          "cursor-pointer transition-colors hover:bg-muted/40",
+              {isCompactEyeForm ? (
+                <div className="space-y-6">
+                  <div className="space-y-3">
+                    <Label className="text-base">1. Visual Acuity</Label>
+                    <div className="grid gap-3 md:grid-cols-3">
+                      {[
+                        { key: "vaRightCorrectedDistance", label: "Right Eye (OD)" },
+                        { key: "vaLeftCorrectedDistance", label: "Left Eye (OS)" },
+                        { key: "iopMmhg", label: "Both Eyes (OU)" },
+                      ].map((item) => (
+                        <div key={item.key} className="space-y-2">
+                          <Label htmlFor={item.key}>{item.label}</Label>
+                          <Controller
+                            name={item.key}
+                            control={form.control}
+                            render={({ field: rhfField }) => (
+                              <Input
+                                id={item.key}
+                                className="bg-background"
+                                value={
+                                  typeof rhfField.value === "string"
+                                    ? rhfField.value
+                                    : ""
+                                }
+                                onChange={(e) => rhfField.onChange(e.target.value)}
+                              />
+                            )}
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <Controller
+                    name="chiefComplaint"
+                    control={form.control}
+                    render={({ field: rhfField }) => (
+                      <SimpleRichTextEditor
+                        id="chiefComplaint"
+                        label="2. Chief Complaint"
+                        value={
+                          typeof rhfField.value === "string" ? rhfField.value : ""
+                        }
+                        onChange={rhfField.onChange}
+                        placeholder="Primary reason for the patient's visit"
+                      />
+                    )}
+                  />
+
+                  <div className="space-y-2">
+                    <Label className="text-base">3. History</Label>
+                    {visitHistoryQuery.isLoading ? (
+                      <div className="h-40 animate-pulse rounded-md bg-muted" />
+                    ) : !visitHistoryQuery.data?.length ? (
+                      <div className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">
+                        No previous visits found.
+                      </div>
+                    ) : (
+                      <div className="max-h-56 space-y-2 overflow-y-auto rounded-md border p-2">
+                        {visitHistoryQuery.data.map((visit) => (
+                          <button
+                            key={visit.id}
+                            type="button"
+                            className="w-full rounded-md border p-3 text-left text-sm transition-colors hover:bg-muted/50"
+                            onClick={() => {
+                              setSelectedHistoryVisitId(visit.id);
+                              setHistoryDialogOpen(true);
+                            }}
+                          >
+                            <p className="font-medium">
+                              Ticket #{visit.ticketNumber} · {visit.visitType.name}
+                            </p>
+                            <p className="text-muted-foreground">
+                              {visit.department.name} · {visit.status} ·{" "}
+                              {format(new Date(visit.registeredAt), "PPp")}
+                            </p>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    <Dialog open={historyDialogOpen} onOpenChange={setHistoryDialogOpen}>
+                      <DialogContent className="max-w-3xl">
+                        <DialogHeader>
+                          <DialogTitle>Visit History Details</DialogTitle>
+                          <DialogDescription>
+                            Selected visit information.
+                          </DialogDescription>
+                        </DialogHeader>
+                        {!selectedHistoryVisit ? (
+                          <p className="text-sm text-muted-foreground">
+                            Select a visit from the history list to view details.
+                          </p>
+                        ) : visitHistoryDetailsQuery.isLoading ? (
+                          <div className="h-40 animate-pulse rounded-md bg-muted" />
+                        ) : !visitHistoryDetailsQuery.data ? (
+                          <p className="text-sm text-muted-foreground">
+                            No detailed clinical data found for this visit.
+                          </p>
+                        ) : (
+                          <div className="max-h-[65vh] space-y-4 overflow-y-auto pr-1">
+                            <div className="space-y-2 rounded-md border p-4 text-sm">
+                              <p>
+                                <span className="font-medium">Ticket:</span> #
+                                {visitHistoryDetailsQuery.data.visit.ticketNumber}
+                              </p>
+                              <p>
+                                <span className="font-medium">Patient:</span>{" "}
+                                {visitHistoryDetailsQuery.data.visit.patientName} (
+                                {visitHistoryDetailsQuery.data.visit.patientNumber})
+                              </p>
+                              <p>
+                                <span className="font-medium">Visit type:</span>{" "}
+                                {visitHistoryDetailsQuery.data.visit.visitTypeName}
+                              </p>
+                              <p>
+                                <span className="font-medium">Department:</span>{" "}
+                                {visitHistoryDetailsQuery.data.visit.departmentName}
+                              </p>
+                              <p>
+                                <span className="font-medium">Status:</span>{" "}
+                                {visitHistoryDetailsQuery.data.visit.status}
+                              </p>
+                              <p>
+                                <span className="font-medium">Started:</span>{" "}
+                                {visitHistoryDetailsQuery.data.visit.registeredAt
+                                  ? format(
+                                      new Date(
+                                        visitHistoryDetailsQuery.data.visit.registeredAt,
+                                      ),
+                                      "PPp",
+                                    )
+                                  : "—"}
+                              </p>
+                            </div>
+
+                            <div className="space-y-3">
+                              <p className="font-medium text-sm">Collected clinical information</p>
+                              {!visitHistoryDetailsQuery.data.submissions.length ? (
+                                <p className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">
+                                  No submissions captured for this visit yet.
+                                </p>
+                              ) : (
+                                visitHistoryDetailsQuery.data.submissions.map((submission) => (
+                                  <div key={submission.id} className="space-y-2 rounded-md border p-3">
+                                    <div className="text-sm">
+                                      <p className="font-medium">
+                                        {submission.departmentCode}
+                                        {submission.templateName
+                                          ? ` · ${submission.templateName}`
+                                          : ""}
+                                      </p>
+                                      <p className="text-muted-foreground">
+                                        Updated{" "}
+                                        {format(new Date(submission.updatedAt), "PPp")}
+                                        {submission.submittedByName
+                                          ? ` by ${submission.submittedByName}`
+                                          : ""}
+                                      </p>
+                                    </div>
+                                    <div className="rounded-md border bg-muted/30 p-3">
+                                      <VisitHistorySubmissionDataPlain
+                                        data={submission.data}
+                                      />
+                                    </div>
+                                  </div>
+                                ))
+                              )}
+                            </div>
+                          </div>
                         )}
-                      >
+                      </DialogContent>
+                    </Dialog>
+                  </div>
+
+                  <Controller
+                    name="externalExam"
+                    control={form.control}
+                    render={({ field: rhfField }) => (
+                      <SimpleRichTextEditor
+                        id="externalExam"
+                        label="4. Examination"
+                        value={
+                          typeof rhfField.value === "string" ? rhfField.value : ""
+                        }
+                        onChange={rhfField.onChange}
+                        placeholder="External eye exam, slit-lamp findings, pressure tests"
+                      />
+                    )}
+                  />
+
+                  <div className="space-y-3">
+                    <Label className="text-base">5. Prescription</Label>
+                    <div className="grid grid-cols-5 gap-2 text-sm font-medium text-muted-foreground">
+                      <p>Eye</p>
+                      <p>SPH</p>
+                      <p>CYL</p>
+                      <p>AXIS</p>
+                      <p>ADD</p>
+                    </div>
+                    {[
+                      { eye: "R. Eye (OD)", sph: "rxRightSph", cyl: "rxRightCyl", axis: "rxRightAxis", add: "rxRightAdd" },
+                      { eye: "L. Eye (OS)", sph: "rxLeftSph", cyl: "rxLeftCyl", axis: "rxLeftAxis", add: "rxLeftAdd" },
+                    ].map((row) => (
+                      <div key={row.eye} className="grid grid-cols-5 gap-2">
+                        <div className="flex items-center text-sm font-medium">{row.eye}</div>
+                        {[row.sph, row.cyl, row.axis, row.add].map((key) => (
+                          <Controller
+                            key={key}
+                            name={key}
+                            control={form.control}
+                            render={({ field: rhfField }) => (
+                              <Input
+                                className="bg-background"
+                                value={
+                                  typeof rhfField.value === "string"
+                                    ? rhfField.value
+                                    : ""
+                                }
+                                onChange={(e) => rhfField.onChange(e.target.value)}
+                              />
+                            )}
+                          />
+                        ))}
+                      </div>
+                    ))}
+                  </div>
+
+                  <Controller
+                    name="diagnosisBothEyes"
+                    control={form.control}
+                    render={({ field: rhfField }) => (
+                      <div className="space-y-2">
+                        <Label className="text-base">6. Diagnosis</Label>
+                        <label className="flex items-center gap-2 rounded-md border px-3 py-2 text-sm">
+                          <Checkbox
+                            checked={rhfField.value === true}
+                            onCheckedChange={(v) => rhfField.onChange(v === true)}
+                          />
+                          Diagnosis applies to both eyes
+                        </label>
+                      </div>
+                    )}
+                  />
+
+                  <Controller
+                    name="commentsAdvice"
+                    control={form.control}
+                    render={({ field: rhfField }) => (
+                      <SimpleRichTextEditor
+                        id="commentsAdvice"
+                        label="7. Doctor's Notes"
+                        value={
+                          typeof rhfField.value === "string" ? rhfField.value : ""
+                        }
+                        onChange={rhfField.onChange}
+                        placeholder="Recommendations, follow-up instruction, or lens type advice"
+                      />
+                    )}
+                  />
+                </div>
+              ) : (
+                <div className="flex flex-wrap gap-3">
+                  {editableTemplateSchema.fields.map((field) => {
+                    const fieldKey = field.key;
+                    if (field.type === "checkbox") {
+                      return (
+                        <label
+                          key={fieldKey}
+                          htmlFor={fieldKey}
+                          className={cn(
+                            "flex w-full items-center gap-2 rounded-md border px-3 py-2",
+                            "sm:w-[calc(50%-0.5rem)]",
+                            "cursor-pointer transition-colors hover:bg-muted/40",
+                          )}
+                        >
+                          <Controller
+                            name={fieldKey}
+                            control={form.control}
+                            render={({ field: rhfField }) => (
+                              <Checkbox
+                                id={fieldKey}
+                                checked={rhfField.value === true}
+                                onCheckedChange={(v) =>
+                                  rhfField.onChange(v === true)
+                                }
+                                className="data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground"
+                              />
+                            )}
+                          />
+                          <Label
+                            htmlFor={fieldKey}
+                            className="cursor-pointer select-none text-sm"
+                          >
+                            {field.label}
+                          </Label>
+                        </label>
+                      );
+                    }
+
+                    if (field.type === "select") {
+                      return (
+                        <Controller
+                          key={fieldKey}
+                          name={fieldKey}
+                          control={form.control}
+                          render={({ field: rhfField }) => (
+                            <div className="w-full space-y-2" key={fieldKey}>
+                              <Label htmlFor={fieldKey}>{field.label}</Label>
+                              <Select
+                                value={
+                                  typeof rhfField.value === "string"
+                                    ? rhfField.value
+                                    : ""
+                                }
+                                onValueChange={(v) => rhfField.onChange(v)}
+                              >
+                                <SelectTrigger
+                                  id={fieldKey}
+                                  className="bg-background"
+                                >
+                                  <SelectValue
+                                    placeholder={field.placeholder ?? "Select…"}
+                                  />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  {(field.options ?? []).map((opt) => (
+                                    <SelectItem key={opt} value={opt}>
+                                      {opt}
+                                    </SelectItem>
+                                  ))}
+                                </SelectContent>
+                              </Select>
+                            </div>
+                          )}
+                        />
+                      );
+                    }
+
+                    if (field.type === "richtext" || field.type === "textarea") {
+                      return (
+                        <Controller
+                          key={fieldKey}
+                          name={fieldKey}
+                          control={form.control}
+                          render={({ field: rhfField }) => (
+                            <div className="w-full">
+                              <SimpleRichTextEditor
+                                id={fieldKey}
+                                label={field.label}
+                                value={
+                                  typeof rhfField.value === "string"
+                                    ? rhfField.value
+                                    : ""
+                                }
+                                onChange={rhfField.onChange}
+                                placeholder={field.placeholder}
+                              />
+                            </div>
+                          )}
+                        />
+                      );
+                    }
+
+                    if (field.type === "text" && fieldKey === "followUpDate") {
+                      return (
+                        <Controller
+                          key={fieldKey}
+                          name={fieldKey}
+                          control={form.control}
+                          render={({ field: rhfField }) => {
+                            const rawValue =
+                              typeof rhfField.value === "string"
+                                ? rhfField.value
+                                : "";
+                            const selectedDate = rawValue
+                              ? new Date(rawValue)
+                              : undefined;
+                            const validSelectedDate =
+                              selectedDate &&
+                              !Number.isNaN(selectedDate.getTime())
+                                ? selectedDate
+                                : undefined;
+
+                            return (
+                              <div className="w-full space-y-2">
+                                <Label htmlFor={fieldKey}>{field.label}</Label>
+                                <Popover>
+                                  <PopoverTrigger asChild>
+                                    <Button
+                                      id={fieldKey}
+                                      type="button"
+                                      variant="outline"
+                                      className={cn(
+                                        "w-full justify-start text-left font-normal bg-background",
+                                        !validSelectedDate &&
+                                          "text-muted-foreground",
+                                      )}
+                                    >
+                                      <CalendarDays className="mr-2 h-4 w-4" />
+                                      {validSelectedDate
+                                        ? format(validSelectedDate, "PPP")
+                                        : "Pick a follow-up date"}
+                                    </Button>
+                                  </PopoverTrigger>
+                                  <PopoverContent
+                                    className="w-auto p-0"
+                                    align="start"
+                                  >
+                                    <Calendar
+                                      mode="single"
+                                      selected={validSelectedDate}
+                                      onSelect={(date) => {
+                                        if (!date) {
+                                          rhfField.onChange("");
+                                          return;
+                                        }
+                                        rhfField.onChange(
+                                          format(date, "yyyy-MM-dd"),
+                                        );
+                                      }}
+                                      initialFocus
+                                    />
+                                  </PopoverContent>
+                                </Popover>
+                              </div>
+                            );
+                          }}
+                        />
+                      );
+                    }
+
+                    return (
+                      <div key={fieldKey} className="w-full space-y-2">
+                        <Label htmlFor={fieldKey}>{field.label}</Label>
                         <Controller
                           name={fieldKey}
                           control={form.control}
                           render={({ field: rhfField }) => (
-                            <Checkbox
+                            <Input
                               id={fieldKey}
-                              checked={rhfField.value === true}
-                              onCheckedChange={(v) =>
-                                rhfField.onChange(v === true)
+                              className="bg-background"
+                              placeholder={field.placeholder}
+                              value={
+                                typeof rhfField.value === "string"
+                                  ? rhfField.value
+                                  : ""
                               }
-                              className="data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground"
+                              onChange={(e) => rhfField.onChange(e.target.value)}
                             />
                           )}
                         />
-                        <Label
-                          htmlFor={fieldKey}
-                          className="cursor-pointer select-none text-sm"
-                        >
-                          {field.label}
-                        </Label>
-                      </label>
+                      </div>
                     );
-                  }
-
-                  if (field.type === "select") {
-                    return (
-                      <Controller
-                        key={fieldKey}
-                        name={fieldKey}
-                        control={form.control}
-                        render={({ field: rhfField }) => (
-                          <div className="w-full space-y-2" key={fieldKey}>
-                            <Label htmlFor={fieldKey}>{field.label}</Label>
-                            <Select
-                              value={
-                                typeof rhfField.value === "string"
-                                  ? rhfField.value
-                                  : ""
-                              }
-                              onValueChange={(v) => rhfField.onChange(v)}
-                            >
-                              <SelectTrigger
-                                id={fieldKey}
-                                className="bg-background"
-                              >
-                                <SelectValue
-                                  placeholder={field.placeholder ?? "Select…"}
-                                />
-                              </SelectTrigger>
-                              <SelectContent>
-                                {(field.options ?? []).map((opt) => (
-                                  <SelectItem key={opt} value={opt}>
-                                    {opt}
-                                  </SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
-                          </div>
-                        )}
-                      />
-                    );
-                  }
-
-                  if (field.type === "richtext" || field.type === "textarea") {
-                    return (
-                      <Controller
-                        key={fieldKey}
-                        name={fieldKey}
-                        control={form.control}
-                        render={({ field: rhfField }) => (
-                          <div className="w-full">
-                            <SimpleRichTextEditor
-                              id={fieldKey}
-                              label={field.label}
-                              value={
-                                typeof rhfField.value === "string"
-                                  ? rhfField.value
-                                  : ""
-                              }
-                              onChange={rhfField.onChange}
-                              placeholder={field.placeholder}
-                            />
-                          </div>
-                        )}
-                      />
-                    );
-                  }
-
-                  if (field.type === "text" && fieldKey === "followUpDate") {
-                    return (
-                      <Controller
-                        key={fieldKey}
-                        name={fieldKey}
-                        control={form.control}
-                        render={({ field: rhfField }) => {
-                          const rawValue =
-                            typeof rhfField.value === "string"
-                              ? rhfField.value
-                              : "";
-                          const selectedDate = rawValue
-                            ? new Date(rawValue)
-                            : undefined;
-                          const validSelectedDate =
-                            selectedDate &&
-                            !Number.isNaN(selectedDate.getTime())
-                              ? selectedDate
-                              : undefined;
-
-                          return (
-                            <div className="w-full space-y-2">
-                              <Label htmlFor={fieldKey}>{field.label}</Label>
-                              <Popover>
-                                <PopoverTrigger asChild>
-                                  <Button
-                                    id={fieldKey}
-                                    type="button"
-                                    variant="outline"
-                                    className={cn(
-                                      "w-full justify-start text-left font-normal bg-background",
-                                      !validSelectedDate &&
-                                        "text-muted-foreground",
-                                    )}
-                                  >
-                                    <CalendarDays className="mr-2 h-4 w-4" />
-                                    {validSelectedDate
-                                      ? format(validSelectedDate, "PPP")
-                                      : "Pick a follow-up date"}
-                                  </Button>
-                                </PopoverTrigger>
-                                <PopoverContent
-                                  className="w-auto p-0"
-                                  align="start"
-                                >
-                                  <Calendar
-                                    mode="single"
-                                    selected={validSelectedDate}
-                                    onSelect={(date) => {
-                                      if (!date) {
-                                        rhfField.onChange("");
-                                        return;
-                                      }
-                                      rhfField.onChange(
-                                        format(date, "yyyy-MM-dd"),
-                                      );
-                                    }}
-                                    initialFocus
-                                  />
-                                </PopoverContent>
-                              </Popover>
-                            </div>
-                          );
-                        }}
-                      />
-                    );
-                  }
-
-                  return (
-                    <div key={fieldKey} className="w-full space-y-2">
-                      <Label htmlFor={fieldKey}>{field.label}</Label>
-                      <Controller
-                        name={fieldKey}
-                        control={form.control}
-                        render={({ field: rhfField }) => (
-                          <Input
-                            id={fieldKey}
-                            className="bg-background"
-                            placeholder={field.placeholder}
-                            value={
-                              typeof rhfField.value === "string"
-                                ? rhfField.value
-                                : ""
-                            }
-                            onChange={(e) => rhfField.onChange(e.target.value)}
-                          />
-                        )}
-                      />
-                    </div>
-                  );
-                })}
-              </div>
+                  })}
+                </div>
+              )}
 
               <StageChargesCard
                 isInvoiceSettled={isInvoiceSettled}

@@ -4,6 +4,8 @@ import {
   clinicalSubmissions,
   clinicalTemplates,
   departments,
+  patients,
+  userProfiles,
   visits,
   visitTypes,
 } from "@visyx/db/schema";
@@ -135,6 +137,90 @@ export class ClinicalService {
       .from(clinicalSubmissions)
       .where(eq(clinicalSubmissions.visitId, input.visitId))
       .orderBy(clinicalSubmissions.updatedAt);
+  }
+
+  async getVisitHistoryDetails(input: { visitId: string }) {
+    const [visitRow] = await db
+      .select({
+        id: visits.id,
+        patientId: visits.patientId,
+        ticketNumber: visits.ticketNumber,
+        status: visits.status,
+        priority: visits.priority,
+        registeredAt: visits.registeredAt,
+        completedAt: visits.completedAt,
+        visitTypeName: visitTypes.name,
+        departmentCode: departments.code,
+        departmentName: departments.name,
+        patientNumber: patients.patientNumber,
+        patientFirstName: patients.firstName,
+        patientLastName: patients.lastName,
+      })
+      .from(visits)
+      .innerJoin(visitTypes, eq(visits.visitTypeId, visitTypes.id))
+      .innerJoin(departments, eq(visits.currentDepartmentId, departments.id))
+      .innerJoin(patients, eq(visits.patientId, patients.id))
+      .where(eq(visits.id, input.visitId))
+      .limit(1);
+
+    if (!visitRow) {
+      throw new TRPCError({
+        code: "NOT_FOUND",
+        message: "Visit not found",
+      });
+    }
+
+    const submissions = await db
+      .select({
+        id: clinicalSubmissions.id,
+        departmentCode: clinicalSubmissions.departmentCode,
+        data: clinicalSubmissions.data,
+        submittedById: clinicalSubmissions.submittedById,
+        updatedAt: clinicalSubmissions.updatedAt,
+        templateName: clinicalTemplates.name,
+        submittedByFirstName: userProfiles.firstName,
+        submittedByLastName: userProfiles.lastName,
+      })
+      .from(clinicalSubmissions)
+      .leftJoin(
+        clinicalTemplates,
+        eq(clinicalTemplates.departmentCode, clinicalSubmissions.departmentCode),
+      )
+      .leftJoin(
+        userProfiles,
+        eq(userProfiles.userId, clinicalSubmissions.submittedById),
+      )
+      .where(eq(clinicalSubmissions.visitId, input.visitId))
+      .orderBy(clinicalSubmissions.updatedAt);
+
+    return {
+      visit: {
+        id: visitRow.id,
+        patientId: visitRow.patientId,
+        patientNumber: visitRow.patientNumber,
+        patientName: `${visitRow.patientFirstName} ${visitRow.patientLastName}`,
+        ticketNumber: visitRow.ticketNumber,
+        status: visitRow.status,
+        priority: visitRow.priority,
+        registeredAt: visitRow.registeredAt,
+        completedAt: visitRow.completedAt,
+        visitTypeName: visitRow.visitTypeName,
+        departmentCode: visitRow.departmentCode,
+        departmentName: visitRow.departmentName,
+      },
+      submissions: submissions.map((row) => ({
+        id: row.id,
+        departmentCode: row.departmentCode,
+        templateName: row.templateName,
+        data: row.data,
+        submittedById: row.submittedById,
+        submittedByName:
+          row.submittedByFirstName && row.submittedByLastName
+            ? `${row.submittedByFirstName} ${row.submittedByLastName}`
+            : null,
+        updatedAt: row.updatedAt,
+      })),
+    };
   }
 
   async saveSubmission(

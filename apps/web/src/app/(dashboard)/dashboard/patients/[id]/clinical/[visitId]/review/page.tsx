@@ -123,6 +123,8 @@ export default function VisitClinicalReviewPage({
           readOnly
           steps={steps}
           currentStepIndex={currentStepIndex}
+          patientId={patientId}
+          branchId={branchId}
           initialDataByDepartmentCode={initialDataByDepartmentCode}
           savedDepartmentCodes={savedDepartmentCodes}
         />

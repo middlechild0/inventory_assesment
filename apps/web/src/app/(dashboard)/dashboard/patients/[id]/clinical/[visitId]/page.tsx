@@ -343,6 +343,8 @@ export default function ClinicalVisitPage({
         <ClinicalFormRenderer
           steps={steps}
           currentStepIndex={currentStepIndex}
+          patientId={patientId}
+          branchId={branchId}
           initialDataByDepartmentCode={initialByDept}
           savedDepartmentCodes={savedDepartmentCodes}
           stepChargeTotals={stepChargeTotals}
