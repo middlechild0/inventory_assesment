@@ -312,10 +312,9 @@ export function ClinicalFormRenderer({
         matchingCurrent?.departmentCode ?? visibleSteps[0]?.departmentCode ?? ""
       );
     });
-  const [chargeFee, setChargeFee] = React.useState(false);
+  const [chargeFee, setChargeFee] = React.useState(true);
   const [chargeServiceName, setChargeServiceName] = React.useState("");
   const [chargeAmount, setChargeAmount] = React.useState("");
-  const [chargeQuantity, setChargeQuantity] = React.useState("1");
   const [chargeNote, setChargeNote] = React.useState("");
   const [historyDialogOpen, setHistoryDialogOpen] = React.useState(false);
   const [selectedHistoryVisitId, setSelectedHistoryVisitId] = React.useState<
@@ -399,19 +398,15 @@ export function ClinicalFormRenderer({
   const { isSubmitting } = form.formState;
 
   // When templates/initial data changes, ensure the editable form resets.
+
   React.useEffect(() => {
     form.reset(defaultValues);
-    setChargeFee(Boolean(existingChargeForActiveStep));
+    setChargeFee(true);
     setChargeServiceName(existingChargeForActiveStep?.serviceName ?? "");
     setChargeAmount(
       existingChargeForActiveStep
         ? String(existingChargeForActiveStep.amount)
         : "",
-    );
-    setChargeQuantity(
-      existingChargeForActiveStep
-        ? String(existingChargeForActiveStep.quantity)
-        : "1",
     );
     setChargeNote(existingChargeForActiveStep?.note ?? "");
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -452,7 +447,6 @@ export function ClinicalFormRenderer({
       | undefined;
     if (chargeFee) {
       const amount = Number(chargeAmount);
-      const quantity = Number(chargeQuantity);
       if (
         !chargeServiceName.trim() ||
         !Number.isInteger(amount) ||
@@ -460,13 +454,10 @@ export function ClinicalFormRenderer({
       ) {
         return;
       }
-      if (!Number.isInteger(quantity) || quantity <= 0) {
-        return;
-      }
       charge = {
         serviceName: chargeServiceName.trim(),
         amount,
-        quantity,
+        quantity: 1,
         note: chargeNote.trim() || undefined,
       };
     }
@@ -489,6 +480,24 @@ export function ClinicalFormRenderer({
     "TECHNICIAN",
     "OPTICIAN",
   ]).has(currentEditableDepartmentCode ?? "");
+  const isReceptionStep = currentEditableDepartmentCode === "RECEPTION";
+  const stageChargesCard = (
+    <StageChargesCard
+      isInvoiceSettled={isInvoiceSettled}
+      isActiveStepSaved={isActiveStepSaved}
+      activeStepChargeTotal={activeStepChargeTotal}
+      chargeFee={chargeFee}
+      chargeServiceName={chargeServiceName}
+      chargeAmount={chargeAmount}
+      chargeNote={chargeNote}
+      onChargeFeeChange={setChargeFee}
+      onChargeServiceNameChange={setChargeServiceName}
+      onChargeAmountChange={(value) =>
+        setChargeAmount(value.replace(/\D/g, ""))
+      }
+      onChargeNoteChange={setChargeNote}
+    />
+  );
   const completedCount = (steps ?? []).filter((s) =>
     savedDepartmentCodes?.has(s.departmentCode),
   ).length;
@@ -619,6 +628,8 @@ export function ClinicalFormRenderer({
           </CardHeader>
           <CardContent className="space-y-6">
             <form onSubmit={handleSave} className="space-y-6">
+              {isReceptionStep ? stageChargesCard : null}
+
               {isCompactEyeForm ? (
                 <div className="space-y-6">
                   <div className="space-y-3">
@@ -1155,25 +1166,7 @@ export function ClinicalFormRenderer({
                 </div>
               )}
 
-              <StageChargesCard
-                isInvoiceSettled={isInvoiceSettled}
-                isActiveStepSaved={isActiveStepSaved}
-                activeStepChargeTotal={activeStepChargeTotal}
-                chargeFee={chargeFee}
-                chargeServiceName={chargeServiceName}
-                chargeAmount={chargeAmount}
-                chargeQuantity={chargeQuantity}
-                chargeNote={chargeNote}
-                onChargeFeeChange={setChargeFee}
-                onChargeServiceNameChange={setChargeServiceName}
-                onChargeAmountChange={(value) =>
-                  setChargeAmount(value.replace(/\D/g, ""))
-                }
-                onChargeQuantityChange={(value) =>
-                  setChargeQuantity(value.replace(/\D/g, ""))
-                }
-                onChargeNoteChange={setChargeNote}
-              />
+              {!isReceptionStep ? stageChargesCard : null}
 
               {currentEditableDepartmentCode === "CASHIER" && invoiceSummary ? (
                 <CashierBillingSection

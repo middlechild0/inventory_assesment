@@ -1,6 +1,7 @@
 "use client";
 
 import { Badge } from "@visyx/ui/badge";
+import { Button } from "@visyx/ui/button";
 import {
   Card,
   CardContent,
@@ -16,8 +17,11 @@ import {
   TableHeader,
   TableRow,
 } from "@visyx/ui/table";
+import { Download, Loader2 } from "lucide-react";
 import Link from "next/link";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
+import { toast } from "sonner";
+import * as XLSX from "xlsx";
 import { useBranch } from "@/app/(dashboard)/dashboard/branch-context";
 import { RouteGuard } from "@/app/auth/components/route-guard";
 import { formatMoneyKes } from "@/components/clinical/components/formatters";
@@ -93,13 +97,71 @@ function formatTs(d: Date) {
   }).format(d);
 }
 
+function downloadDayEndXlsx(
+  branchId: number,
+  rows: Array<{
+    occurredAt: Date;
+    patientNumber: string;
+    firstName: string;
+    lastName: string;
+    ticketNumber: string;
+    queueStatus: string;
+    paymentStatus: string;
+    detail: string;
+    invoice?: { invoiceTotal: number; amountPaid: number } | null;
+  }>,
+  showMoney: boolean,
+  showPaymentColumn: boolean,
+) {
+  const sheetRows = rows.map((row) => ({
+    When:
+      row.occurredAt instanceof Date
+        ? row.occurredAt.toISOString()
+        : String(row.occurredAt),
+    "Patient #": row.patientNumber,
+    Name: `${row.firstName} ${row.lastName}`.trim(),
+    Ticket: row.ticketNumber || "",
+    ...(showMoney
+      ? {
+          "Total (KES)": row.invoice?.invoiceTotal ?? "",
+          "Paid (KES)": row.invoice?.amountPaid ?? "",
+        }
+      : {}),
+    "Queue status": row.queueStatus,
+    ...(showPaymentColumn ? { "Payment status": row.paymentStatus } : {}),
+    Notes: row.detail || "",
+  }));
+  const ws = XLSX.utils.json_to_sheet(sheetRows);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "Day End");
+  const buf = XLSX.write(wb, { bookType: "xlsx", type: "array" });
+  const blob = new Blob([buf], {
+    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  });
+  const stamp = (() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  })();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `dashboard-day-end-branch-${branchId}-${stamp}.xlsx`;
+  a.rel = "noopener";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
 function DashboardContent() {
   const { branches, activeBranchId, isBranchReady } = useBranch();
+  const [isExporting, setIsExporting] = useState(false);
   const now = useMemo(() => new Date(), []);
   const month = now.getMonth() + 1;
   const year = now.getFullYear();
   const effectiveBranchId = activeBranchId ?? branches[0]?.id ?? null;
   const queryEnabled = isBranchReady && effectiveBranchId != null;
+  const utils = trpc.useUtils();
 
   const { data, isLoading, error } = trpc.reporting.getDashboard.useQuery(
     {
@@ -183,11 +245,46 @@ function DashboardContent() {
       </div>
 
       <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Patients</CardTitle>
-          <CardDescription>
-            Visit-level list for this branch and current month.
-          </CardDescription>
+        <CardHeader className="flex flex-row items-start justify-between gap-3">
+          <div className="space-y-1">
+            <CardTitle className="text-base">Patients</CardTitle>
+            <CardDescription>
+              Visit-level list for this branch and current month.
+            </CardDescription>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={!queryEnabled || isExporting || isLoading}
+            onClick={async () => {
+              if (!effectiveBranchId) return;
+              setIsExporting(true);
+              try {
+                const dayEnd = await utils.reporting.exportDayEnd.fetch({
+                  branchId: effectiveBranchId,
+                });
+                downloadDayEndXlsx(
+                  effectiveBranchId,
+                  dayEnd.rows,
+                  dayEnd.showMoney,
+                  dayEnd.showPaymentStatusColumn !== false,
+                );
+                toast.success("Day-end Excel downloaded");
+              } catch {
+                toast.error("Failed to download day-end report");
+              } finally {
+                setIsExporting(false);
+              }
+            }}
+          >
+            {isExporting ? (
+              <Loader2 className="mr-2 size-4 animate-spin" />
+            ) : (
+              <Download className="mr-2 size-4" />
+            )}
+            Download Excel
+          </Button>
         </CardHeader>
         <CardContent className="p-0">
           {!data?.rows.length ? (
@@ -195,95 +292,97 @@ function DashboardContent() {
               No patient activity for this period.
             </p>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>When</TableHead>
-                  <TableHead>Patient #</TableHead>
-                  <TableHead>Name</TableHead>
-                  <TableHead>Ticket</TableHead>
-                  {showMoneyColumns ? (
-                    <>
-                      <TableHead className="text-right">Total</TableHead>
-                      <TableHead className="text-right">Paid</TableHead>
-                    </>
-                  ) : null}
-                  <TableHead>Queue status</TableHead>
-                  {showPaymentColumn ? (
-                    <TableHead>Payment status</TableHead>
-                  ) : null}
-                  <TableHead>Notes</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {isLoading ? (
+            <div className="w-full overflow-x-auto">
+              <Table>
+                <TableHeader>
                   <TableRow>
-                    <TableCell
-                      colSpan={colCount}
-                      className="text-muted-foreground"
-                    >
-                      Loading...
-                    </TableCell>
+                    <TableHead>When</TableHead>
+                    <TableHead>Patient #</TableHead>
+                    <TableHead>Name</TableHead>
+                    <TableHead>Ticket</TableHead>
+                    {showMoneyColumns ? (
+                      <>
+                        <TableHead className="text-right">Total</TableHead>
+                        <TableHead className="text-right">Paid</TableHead>
+                      </>
+                    ) : null}
+                    <TableHead>Queue status</TableHead>
+                    {showPaymentColumn ? (
+                      <TableHead>Payment status</TableHead>
+                    ) : null}
+                    <TableHead>Notes</TableHead>
                   </TableRow>
-                ) : (
-                  data.rows.map((row) => (
-                    <TableRow key={row.id}>
-                      <TableCell className="whitespace-nowrap">
-                        {formatTs(row.occurredAt)}
-                      </TableCell>
-                      <TableCell>
-                        <Link
-                          href={`/dashboard/patients/${row.patientId}`}
-                          className="text-primary font-medium underline-offset-4 hover:underline"
-                        >
-                          {row.patientNumber}
-                        </Link>
-                      </TableCell>
-                      <TableCell>
-                        <Link
-                          href={`/dashboard/patients/${row.patientId}`}
-                          className="hover:underline"
-                        >
-                          {row.firstName} {row.lastName}
-                        </Link>
-                      </TableCell>
-                      <TableCell className="font-mono text-xs">
-                        {row.ticketNumber}
-                      </TableCell>
-                      {showMoneyColumns ? (
-                        <>
-                          <TableCell className="text-right tabular-nums">
-                            {row.invoice
-                              ? formatMoneyKes(row.invoice.invoiceTotal)
-                              : "—"}
-                          </TableCell>
-                          <TableCell className="text-right tabular-nums">
-                            {row.invoice
-                              ? formatMoneyKes(row.invoice.amountPaid)
-                              : "—"}
-                          </TableCell>
-                        </>
-                      ) : null}
-                      <TableCell>
-                        <QueueStatusBadge
-                          status={row.queueStatus as QueueStatus}
-                        />
-                      </TableCell>
-                      {showPaymentColumn ? (
-                        <TableCell>
-                          <PaymentStatusBadge
-                            status={row.paymentStatus as PaymentBadge}
-                          />
-                        </TableCell>
-                      ) : null}
-                      <TableCell className="max-w-[240px] truncate text-muted-foreground text-xs">
-                        {row.detail || "—"}
+                </TableHeader>
+                <TableBody>
+                  {isLoading ? (
+                    <TableRow>
+                      <TableCell
+                        colSpan={colCount}
+                        className="text-muted-foreground"
+                      >
+                        Loading...
                       </TableCell>
                     </TableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
+                  ) : (
+                    data.rows.map((row) => (
+                      <TableRow key={row.id}>
+                        <TableCell className="whitespace-nowrap">
+                          {formatTs(row.occurredAt)}
+                        </TableCell>
+                        <TableCell>
+                          <Link
+                            href={`/dashboard/patients/${row.patientId}`}
+                            className="text-primary font-medium underline-offset-4 hover:underline"
+                          >
+                            {row.patientNumber}
+                          </Link>
+                        </TableCell>
+                        <TableCell>
+                          <Link
+                            href={`/dashboard/patients/${row.patientId}`}
+                            className="hover:underline"
+                          >
+                            {row.firstName} {row.lastName}
+                          </Link>
+                        </TableCell>
+                        <TableCell className="font-mono text-xs">
+                          {row.ticketNumber}
+                        </TableCell>
+                        {showMoneyColumns ? (
+                          <>
+                            <TableCell className="text-right tabular-nums">
+                              {row.invoice
+                                ? formatMoneyKes(row.invoice.invoiceTotal)
+                                : "—"}
+                            </TableCell>
+                            <TableCell className="text-right tabular-nums">
+                              {row.invoice
+                                ? formatMoneyKes(row.invoice.amountPaid)
+                                : "—"}
+                            </TableCell>
+                          </>
+                        ) : null}
+                        <TableCell>
+                          <QueueStatusBadge
+                            status={row.queueStatus as QueueStatus}
+                          />
+                        </TableCell>
+                        {showPaymentColumn ? (
+                          <TableCell>
+                            <PaymentStatusBadge
+                              status={row.paymentStatus as PaymentBadge}
+                            />
+                          </TableCell>
+                        ) : null}
+                        <TableCell className="max-w-[240px] truncate text-muted-foreground text-xs">
+                          {row.detail || "—"}
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
+            </div>
           )}
         </CardContent>
       </Card>
