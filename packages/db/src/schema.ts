@@ -550,6 +550,12 @@ export const invoiceStatusEnum = pgEnum("invoice_status", [
   "VOIDED",
 ]);
 
+export const insuranceClaimStatusEnum = pgEnum("insurance_claim_status", [
+  "PENDING",
+  "PARTIALLY_RECEIVED",
+  "SETTLED",
+]);
+
 export const invoices = pgTable("invoices", {
   id: uuid("id").defaultRandom().primaryKey(),
   visitId: uuid("visit_id")
@@ -635,9 +641,85 @@ export const payments = pgTable("payments", {
   collectorRoleSnapshot: text("collector_role_snapshot").notNull(),
   externalReference: text("external_reference"),
   notes: text("notes"),
+  /** When payment mode is INSURANCE — which payer the claim is filed under. */
+  insuranceProviderId: integer("insurance_provider_id").references(
+    () => insuranceProviders.id,
+    { onDelete: "set null" },
+  ),
+  insuranceProviderSchemeId: integer("insurance_provider_scheme_id").references(
+    () => insuranceProviderSchemes.id,
+    { onDelete: "set null" },
+  ),
   collectedAt: timestamp("collected_at").defaultNow().notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
+
+// ─────────────────────────────────────────────────────────────────────────────
+// INSURANCE CLAIMS & REMITTANCES (Outstanding insurer receivables)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** One row per invoice paid at cashier as INSURANCE — tracks expected vs insurer remittance. */
+export const insuranceClaims = pgTable("insurance_claims", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  invoiceId: uuid("invoice_id")
+    .notNull()
+    .unique()
+    .references(() => invoices.id, { onDelete: "cascade" }),
+  branchId: integer("branch_id")
+    .notNull()
+    .references(() => branches.id, { onDelete: "cascade" }),
+  patientId: uuid("patient_id")
+    .notNull()
+    .references(() => patients.id, { onDelete: "cascade" }),
+  insuranceProviderId: integer("insurance_provider_id")
+    .notNull()
+    .references(() => insuranceProviders.id, { onDelete: "restrict" }),
+  insuranceProviderSchemeId: integer("insurance_provider_scheme_id").references(
+    () => insuranceProviderSchemes.id,
+    { onDelete: "set null" },
+  ),
+  /** Amount we expect from the insurer for this claim (typically full invoice). */
+  expectedAmount: integer("expected_amount").notNull(),
+  /** Running total received from remittances (FIFO allocations). */
+  amountReceived: integer("amount_received").default(0).notNull(),
+  status: insuranceClaimStatusEnum("status").default("PENDING").notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+/** Lump-sum payment received from an insurance company (allocated to claims FIFO). */
+export const insuranceRemittances = pgTable("insurance_remittances", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  branchId: integer("branch_id")
+    .notNull()
+    .references(() => branches.id, { onDelete: "cascade" }),
+  insuranceProviderId: integer("insurance_provider_id")
+    .notNull()
+    .references(() => insuranceProviders.id, { onDelete: "restrict" }),
+  amount: integer("amount").notNull(),
+  referenceNumber: text("reference_number").notNull(),
+  notes: text("notes"),
+  receivedAt: timestamp("received_at").defaultNow().notNull(),
+  recordedById: uuid("recorded_by_id")
+    .notNull()
+    .references(() => userProfiles.userId),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const insuranceRemittanceAllocations = pgTable(
+  "insurance_remittance_allocations",
+  {
+    id: serial("id").primaryKey(),
+    remittanceId: uuid("remittance_id")
+      .notNull()
+      .references(() => insuranceRemittances.id, { onDelete: "cascade" }),
+    claimId: uuid("claim_id")
+      .notNull()
+      .references(() => insuranceClaims.id, { onDelete: "restrict" }),
+    amount: integer("amount").notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+);
 
 // ─────────────────────────────────────────────────────────────────────────────
 // CLINICAL RECORDS (Children of Visits)
@@ -1084,6 +1166,10 @@ export const invoicesRelations = relations(invoices, ({ one, many }) => ({
   }),
   lineItems: many(invoiceLineItems),
   payments: many(payments),
+  insuranceClaim: one(insuranceClaims, {
+    fields: [invoices.id],
+    references: [insuranceClaims.invoiceId],
+  }),
 }));
 
 export const invoiceLineItemsRelations = relations(
@@ -1124,7 +1210,75 @@ export const paymentsRelations = relations(payments, ({ one }) => ({
     fields: [payments.invoiceId],
     references: [invoices.id],
   }),
+  insuranceProvider: one(insuranceProviders, {
+    fields: [payments.insuranceProviderId],
+    references: [insuranceProviders.id],
+  }),
+  insuranceProviderScheme: one(insuranceProviderSchemes, {
+    fields: [payments.insuranceProviderSchemeId],
+    references: [insuranceProviderSchemes.id],
+  }),
 }));
+
+export const insuranceClaimsRelations = relations(
+  insuranceClaims,
+  ({ one, many }) => ({
+    invoice: one(invoices, {
+      fields: [insuranceClaims.invoiceId],
+      references: [invoices.id],
+    }),
+    branch: one(branches, {
+      fields: [insuranceClaims.branchId],
+      references: [branches.id],
+    }),
+    patient: one(patients, {
+      fields: [insuranceClaims.patientId],
+      references: [patients.id],
+    }),
+    insuranceProvider: one(insuranceProviders, {
+      fields: [insuranceClaims.insuranceProviderId],
+      references: [insuranceProviders.id],
+    }),
+    insuranceProviderScheme: one(insuranceProviderSchemes, {
+      fields: [insuranceClaims.insuranceProviderSchemeId],
+      references: [insuranceProviderSchemes.id],
+    }),
+    remittanceAllocations: many(insuranceRemittanceAllocations),
+  }),
+);
+
+export const insuranceRemittancesRelations = relations(
+  insuranceRemittances,
+  ({ one, many }) => ({
+    branch: one(branches, {
+      fields: [insuranceRemittances.branchId],
+      references: [branches.id],
+    }),
+    insuranceProvider: one(insuranceProviders, {
+      fields: [insuranceRemittances.insuranceProviderId],
+      references: [insuranceProviders.id],
+    }),
+    recordedBy: one(userProfiles, {
+      fields: [insuranceRemittances.recordedById],
+      references: [userProfiles.userId],
+    }),
+    allocations: many(insuranceRemittanceAllocations),
+  }),
+);
+
+export const insuranceRemittanceAllocationsRelations = relations(
+  insuranceRemittanceAllocations,
+  ({ one }) => ({
+    remittance: one(insuranceRemittances, {
+      fields: [insuranceRemittanceAllocations.remittanceId],
+      references: [insuranceRemittances.id],
+    }),
+    claim: one(insuranceClaims, {
+      fields: [insuranceRemittanceAllocations.claimId],
+      references: [insuranceClaims.id],
+    }),
+  }),
+);
 
 export const preTestsRelations = relations(preTests, ({ one }) => ({
   visit: one(visits, {
@@ -1335,6 +1489,8 @@ export const insuranceProvidersRelations = relations(
   ({ many }) => ({
     schemes: many(insuranceProviderSchemes),
     patientInsurances: many(patientInsurances),
+    insuranceClaims: many(insuranceClaims),
+    insuranceRemittances: many(insuranceRemittances),
   }),
 );
 

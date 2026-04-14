@@ -151,6 +151,7 @@ const PERMISSION_GROUPS: {
       "accounting:view_accounts_payable",
       "billing:view_invoices",
       "billing:view_insurance_claims",
+      "billing:update_claim_status",
       "billing:view_aging_reports",
       "inventory:view_valuation",
     ],
@@ -181,8 +182,13 @@ const PERMISSION_GROUPS: {
   {
     name: "Clinic Administrator",
     description:
-      "Organization-wide configuration: queue workflows, departments, and visit types. Assign queue:configure_workflows with branch_id NULL only.",
-    permissions: ["queue:view", "queue:configure_workflows"],
+      "Organization-wide configuration: queue workflows, departments, and visit types. Includes read-only access to insurance claims and patients for oversight. Assign queue:configure_workflows with branch_id NULL only.",
+    permissions: [
+      "queue:view",
+      "queue:configure_workflows",
+      "billing:view_insurance_claims",
+      "patients:view",
+    ],
   },
 ];
 

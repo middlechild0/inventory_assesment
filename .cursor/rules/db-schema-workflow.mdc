@@ -1,0 +1,11 @@
+---
+description: Database schema changes must go through packages/db scripts, never raw CLI pushes
+alwaysApply: true
+---
+
+# Database schema workflow
+
+- Do **not** run `drizzle-kit` (or other DB tools) directly for push, migrate, generate, or introspect unless the user explicitly asks for a one-off diagnostic.
+- Do **not** “push the schema” or sync the database outside the project’s scripted workflow.
+- For schema and migrations, use only the scripts defined in `packages/db/package.json` (for example `db:generate`, `db:migrate`, `db:verify`, `db:studio`, and any `db:*` scripts added there). Run them from `packages/db` with the repo’s package manager (e.g. `bun run db:migrate`).
+- When syncing with remote or team changes, follow the same pattern: use the package scripts (including pull/sync commands if present), not ad-hoc CLI invocations.

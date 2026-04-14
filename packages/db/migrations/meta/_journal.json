@@ -12,36 +12,15 @@
     {
       "idx": 1,
       "version": "7",
-      "when": 1775046551851,
-      "tag": "0001_link_user_profiles_to_auth_users",
+      "when": 1775584366120,
+      "tag": "0001_natural_colleen_wing",
       "breakpoints": true
     },
     {
-      "idx": 10,
+      "idx": 2,
       "version": "7",
-      "when": 1774879200000,
-      "tag": "0011_doctor_clinical_template",
-      "breakpoints": true
-    },
-    {
-      "idx": 11,
-      "version": "7",
-      "when": 1774879800000,
-      "tag": "0012_triage_clinical_template",
-      "breakpoints": true
-    },
-    {
-      "idx": 12,
-      "version": "7",
-      "when": 1774880400000,
-      "tag": "0014_remove_signature_fields_from_clinical_templates",
-      "breakpoints": true
-    },
-    {
-      "idx": 13,
-      "version": "7",
-      "when": 1775050200000,
-      "tag": "0015_manual_charges_and_payment_audit",
+      "when": 1775982335443,
+      "tag": "0002_polite_genesis",
       "breakpoints": true
     }
   ]

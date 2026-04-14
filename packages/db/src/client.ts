@@ -17,14 +17,22 @@ if (!connectionString) {
   throw new Error("DATABASE_SESSION_POOLER is required. Set it in .env).");
 }
 
+/** Remote hosts (e.g. Supabase pooler) require TLS even in local dev; plain localhost typically does not. */
+const useSsl =
+  process.env.DATABASE_SSL === "1" ||
+  process.env.DATABASE_SSL === "true" ||
+  /supabase\.com|pooler\.supabase|neon\.tech|sslmode=require/i.test(
+    connectionString,
+  );
+
 const pool = new Pool({
   connectionString,
   max: isDevelopment ? 8 : 12,
   idleTimeoutMillis: isDevelopment ? 5000 : 60000,
-  connectionTimeoutMillis: 5000,
+  connectionTimeoutMillis: isDevelopment ? 10_000 : 5000,
   maxUses: isDevelopment ? 100 : 0,
   allowExitOnIdle: true,
-  ssl: isDevelopment ? false : { rejectUnauthorized: false },
+  ssl: useSsl ? { rejectUnauthorized: false } : false,
 });
 
 export const db = drizzle(pool, {

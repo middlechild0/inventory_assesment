@@ -6,6 +6,7 @@
     "packages/*"
   ],
   "scripts": {
+    "db:push": "bun run --filter @visyx/db db:push",
     "build": "turbo build",
     "clean": "git clean -xdf node_modules",
     "clean:workspaces": "turbo clean",

@@ -52,13 +52,27 @@ export const IssueInvoiceSchema = z.object({
 });
 
 // ─── Record a payment ────────────────────────────────────────────────────────
-export const RecordPaymentSchema = z.object({
-  invoiceId: z.string().uuid(),
-  amount: z.number().int().positive(),
-  paymentMode: z.enum(["CASH", "MPESA", "CARD", "INSURANCE"]),
-  externalReference: z.string().trim().max(255).optional(),
-  notes: z.string().trim().max(1000).optional(),
-});
+export const RecordPaymentSchema = z
+  .object({
+    invoiceId: z.string().uuid(),
+    amount: z.number().int().positive(),
+    paymentMode: z.enum(["CASH", "MPESA", "CARD", "INSURANCE"]),
+    externalReference: z.string().trim().max(255).optional(),
+    notes: z.string().trim().max(1000).optional(),
+    /** Required when `paymentMode` is INSURANCE (claim is filed under this payer). */
+    insuranceProviderId: z.number().int().positive().optional(),
+    insuranceProviderSchemeId: z.number().int().positive().optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.paymentMode === "INSURANCE" && data.insuranceProviderId == null) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message:
+          "Insurance provider is required when payment method is insurance.",
+        path: ["insuranceProviderId"],
+      });
+    }
+  });
 
 // ─── Inferred types ───────────────────────────────────────────────────────────
 export type GetInvoiceForVisitInput = z.infer<typeof GetInvoiceForVisitSchema>;
