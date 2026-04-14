@@ -5,10 +5,10 @@ import { Loader2 } from "lucide-react";
 import Link from "next/link";
 import { use, useMemo } from "react";
 import { useBranch } from "@/app/(dashboard)/dashboard/branch-context";
+import { VisitPatientBanner } from "@/app/(dashboard)/dashboard/clinical/_components/visit-patient-banner";
 import { RouteGuard } from "@/app/auth/components/route-guard";
 import { ClinicalFormRenderer } from "@/components/clinical/ClinicalFormRenderer";
 import { trpc } from "@/trpc/client";
-import { VisitPatientBanner } from "@/app/(dashboard)/dashboard/clinical/_components/visit-patient-banner";
 
 export default function VisitClinicalReviewPage({
   params,
@@ -108,7 +108,9 @@ export default function VisitClinicalReviewPage({
             </p>
           </div>
           <Button variant="outline" asChild>
-            <Link href={`/dashboard/patients/${patientId}`}>Back to patient</Link>
+            <Link href={`/dashboard/patients/${patientId}`}>
+              Back to patient
+            </Link>
           </Button>
         </div>
 

@@ -5,8 +5,8 @@ import {
   branches,
   departments,
   insuranceClaims,
-  insuranceProviders,
   insuranceProviderSchemes,
+  insuranceProviders,
   invoiceLineItemOverrides,
   invoiceLineItems,
   invoices,
@@ -674,7 +674,7 @@ export class BillingService {
           throw new TRPCError({
             code: "BAD_REQUEST",
             message:
-              'Insurance billing tables are missing or incomplete. From the repo root run `bun run db:push` with DATABASE_SESSION_POOLER set (see apps/api/.env-template).',
+              "Insurance billing tables are missing or incomplete. From the repo root run `bun run db:push` with DATABASE_SESSION_POOLER set (see apps/api/.env-template).",
           });
         }
 

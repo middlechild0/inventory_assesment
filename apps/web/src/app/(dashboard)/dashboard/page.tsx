@@ -41,12 +41,13 @@ const badgeBase =
   "!rounded-full !border-0 px-3 py-0.5 text-xs font-semibold !text-white shadow-none";
 
 function QueueStatusBadge({ status }: { status: QueueStatus }) {
-  const config: Record<QueueStatus, { label: string; tone: "green" | "red" }> = {
-    WAITING: { label: "Waiting", tone: "red" },
-    IN_PROGRESS: { label: "In progress", tone: "green" },
-    DONE: { label: "Done", tone: "green" },
-    ON_HOLD: { label: "On hold", tone: "red" },
-  };
+  const config: Record<QueueStatus, { label: string; tone: "green" | "red" }> =
+    {
+      WAITING: { label: "Waiting", tone: "red" },
+      IN_PROGRESS: { label: "In progress", tone: "green" },
+      DONE: { label: "Done", tone: "green" },
+      ON_HOLD: { label: "On hold", tone: "red" },
+    };
   const c = config[status];
   const bg =
     c.tone === "green"
@@ -143,12 +144,15 @@ function DashboardContent() {
 
   const showMoneyColumns = Boolean(data?.showMoney);
   const showPaymentColumn = data?.showPaymentStatusColumn !== false;
-  const colCount = 4 + (showMoneyColumns ? 2 : 0) + 1 + (showPaymentColumn ? 1 : 0) + 1;
+  const colCount =
+    4 + (showMoneyColumns ? 2 : 0) + 1 + (showPaymentColumn ? 1 : 0) + 1;
 
   return (
     <div className="space-y-8">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Branch Performance</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">
+          Branch Performance
+        </h1>
         <p className="text-muted-foreground text-sm">
           Dynamic KPIs and patient activity for the active branch.
         </p>
@@ -205,14 +209,19 @@ function DashboardContent() {
                     </>
                   ) : null}
                   <TableHead>Queue status</TableHead>
-                  {showPaymentColumn ? <TableHead>Payment status</TableHead> : null}
+                  {showPaymentColumn ? (
+                    <TableHead>Payment status</TableHead>
+                  ) : null}
                   <TableHead>Notes</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {isLoading ? (
                   <TableRow>
-                    <TableCell colSpan={colCount} className="text-muted-foreground">
+                    <TableCell
+                      colSpan={colCount}
+                      className="text-muted-foreground"
+                    >
                       Loading...
                     </TableCell>
                   </TableRow>
@@ -244,15 +253,21 @@ function DashboardContent() {
                       {showMoneyColumns ? (
                         <>
                           <TableCell className="text-right tabular-nums">
-                            {row.invoice ? formatMoneyKes(row.invoice.invoiceTotal) : "—"}
+                            {row.invoice
+                              ? formatMoneyKes(row.invoice.invoiceTotal)
+                              : "—"}
                           </TableCell>
                           <TableCell className="text-right tabular-nums">
-                            {row.invoice ? formatMoneyKes(row.invoice.amountPaid) : "—"}
+                            {row.invoice
+                              ? formatMoneyKes(row.invoice.amountPaid)
+                              : "—"}
                           </TableCell>
                         </>
                       ) : null}
                       <TableCell>
-                        <QueueStatusBadge status={row.queueStatus as QueueStatus} />
+                        <QueueStatusBadge
+                          status={row.queueStatus as QueueStatus}
+                        />
                       </TableCell>
                       {showPaymentColumn ? (
                         <TableCell>

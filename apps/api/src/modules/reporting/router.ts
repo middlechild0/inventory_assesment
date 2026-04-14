@@ -39,8 +39,7 @@ export const reportingRouter = router({
       /** Same reporting as doctors: from `clinical_submissions` by current user (also optician, triage, etc.). */
       const staffClinicalActivityRole =
         has("clinical:create_consultation") ||
-        (has("billing:add_line_item") &&
-          has("clinical:view_consultations"));
+        (has("billing:add_line_item") && has("clinical:view_consultations"));
 
       if (elevated) {
         role = "admin";
@@ -63,8 +62,7 @@ export const reportingRouter = router({
         });
       }
 
-      const canViewFinancial =
-        elevated || has("accounting:view_dashboard");
+      const canViewFinancial = elevated || has("accounting:view_dashboard");
 
       return reportingService.getDashboard({
         branchId: input.branchId,

@@ -84,7 +84,6 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
         />
         <ZeroPermissionBanner />
         <BranchReadyGate>{children}</BranchReadyGate>
-       
       </SidebarInset>
     </SidebarProvider>
   );

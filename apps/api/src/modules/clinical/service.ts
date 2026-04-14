@@ -184,7 +184,10 @@ export class ClinicalService {
       .from(clinicalSubmissions)
       .leftJoin(
         clinicalTemplates,
-        eq(clinicalTemplates.departmentCode, clinicalSubmissions.departmentCode),
+        eq(
+          clinicalTemplates.departmentCode,
+          clinicalSubmissions.departmentCode,
+        ),
       )
       .leftJoin(
         userProfiles,

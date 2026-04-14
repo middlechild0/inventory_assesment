@@ -6,9 +6,9 @@ import {
   hasPermission,
 } from "../../trpc/middleware/withPermission";
 import {
-  GetVisitHistoryDetailsSchema,
   GetSubmissionSchema,
   GetVisitClinicalModelSchema,
+  GetVisitHistoryDetailsSchema,
   GetVisitSubmissionsSchema,
   SaveSubmissionSchema,
 } from "./schemas";

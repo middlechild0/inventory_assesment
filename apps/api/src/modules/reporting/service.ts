@@ -161,8 +161,7 @@ function invoiceSnapshotFromValues(
   return {
     invoiceTotal: total,
     amountPaid: paid ?? 0,
-    invoiceStatus:
-      (status as InvoiceMoneySnapshot["invoiceStatus"]) ?? null,
+    invoiceStatus: (status as InvoiceMoneySnapshot["invoiceStatus"]) ?? null,
   };
 }
 
@@ -191,8 +190,7 @@ function invoiceSnapshotMergingPayments(
   return {
     invoiceTotal: displayTotal ?? 0,
     amountPaid: displayPaid,
-    invoiceStatus:
-      (status as InvoiceMoneySnapshot["invoiceStatus"]) ?? null,
+    invoiceStatus: (status as InvoiceMoneySnapshot["invoiceStatus"]) ?? null,
   };
 }
 
@@ -723,10 +721,7 @@ export class ReportingService {
     return and(
       eq(visits.branchId, branchId),
       or(
-        and(
-          gte(visits.registeredAt, start),
-          lt(visits.registeredAt, end),
-        ),
+        and(gte(visits.registeredAt, start), lt(visits.registeredAt, end)),
         sql`exists (
           select 1
           from ${payments}
@@ -1095,11 +1090,7 @@ export class ReportingService {
       if (inc.financial) {
         const [billedMonth, collectedMonth, patientsVisited, incomplete] =
           await Promise.all([
-            this.invoiceTotalsForVisitsRegisteredInMonth(
-              branchId,
-              year,
-              month,
-            ),
+            this.invoiceTotalsForVisitsRegisteredInMonth(branchId, year, month),
             this.paymentsCollectedInMonth(branchId, year, month),
             this.distinctPatientsVisitedInMonth(branchId, year, month),
             this.incompleteInvoicesCount(branchId, year, month),
@@ -1170,9 +1161,9 @@ export class ReportingService {
       await Promise.all([
         this.invoiceTotalsForVisitsRegisteredInMonth(branchId, year, month),
         this.paymentsCollectedInMonth(branchId, year, month),
-      this.distinctPatientsVisitedInMonth(branchId, year, month),
-      this.incompleteInvoicesCount(branchId, year, month),
-    ]);
+        this.distinctPatientsVisitedInMonth(branchId, year, month),
+        this.incompleteInvoicesCount(branchId, year, month),
+      ]);
     const rows = await this.fetchVisitRowsForMonthWithInvoice(
       branchId,
       year,

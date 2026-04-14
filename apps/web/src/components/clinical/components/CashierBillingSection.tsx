@@ -532,10 +532,7 @@ export function CashierBillingSection({
                       onValueChange={setInsuranceProviderId}
                       required
                     >
-                      <SelectTrigger
-                        className="bg-background"
-                        aria-required
-                      >
+                      <SelectTrigger className="bg-background" aria-required>
                         <SelectValue placeholder="Select provider" />
                       </SelectTrigger>
                       <SelectContent>
@@ -548,8 +545,8 @@ export function CashierBillingSection({
                     </Select>
                     {insuranceProviderOptions.length === 0 ? (
                       <p className="text-muted-foreground text-xs">
-                        No active providers — add them under Settings → Insurance
-                        providers.
+                        No active providers — add them under Settings →
+                        Insurance providers.
                       </p>
                     ) : null}
                   </div>

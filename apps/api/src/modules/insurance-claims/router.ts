@@ -18,8 +18,7 @@ const getDashboardInput = z
   })
   .refine(
     (v) =>
-      (v.claimCreatedYear === undefined &&
-        v.claimCreatedMonth === undefined) ||
+      (v.claimCreatedYear === undefined && v.claimCreatedMonth === undefined) ||
       (v.claimCreatedYear !== undefined && v.claimCreatedMonth !== undefined),
     { message: "Provide both claim created year and month, or neither." },
   );
@@ -33,8 +32,7 @@ const exportUnsettledInput = z
   })
   .refine(
     (v) =>
-      (v.claimCreatedYear === undefined &&
-        v.claimCreatedMonth === undefined) ||
+      (v.claimCreatedYear === undefined && v.claimCreatedMonth === undefined) ||
       (v.claimCreatedYear !== undefined && v.claimCreatedMonth !== undefined),
     { message: "Provide both claim created year and month, or neither." },
   );

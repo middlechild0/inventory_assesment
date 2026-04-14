@@ -154,9 +154,7 @@ function stringLooksLikeHtml(s: string): boolean {
 }
 
 function humanizeClinicalFieldKey(key: string): string {
-  const spaced = key
-    .replace(/_/g, " ")
-    .replace(/([a-z])([A-Z])/g, "$1 $2");
+  const spaced = key.replace(/_/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2");
   if (!spaced.length) return key;
   return spaced.charAt(0).toUpperCase() + spaced.slice(1);
 }
@@ -268,9 +266,7 @@ function ReadonlyClinicalFieldValue({
       />
     );
   }
-  return (
-    <span className="whitespace-pre-wrap">{String(raw)}</span>
-  );
+  return <span className="whitespace-pre-wrap">{String(raw)}</span>;
 }
 
 export function ClinicalFormRenderer({
@@ -508,14 +504,16 @@ export function ClinicalFormRenderer({
     },
   );
   const selectedHistoryVisit =
-    visitHistoryQuery.data?.find((visit) => visit.id === selectedHistoryVisitId) ??
-    null;
-  const visitHistoryDetailsQuery = trpc.clinical.getVisitHistoryDetails.useQuery(
-    { visitId: selectedHistoryVisitId ?? "" },
-    {
-      enabled: historyDialogOpen && Boolean(selectedHistoryVisitId),
-    },
-  );
+    visitHistoryQuery.data?.find(
+      (visit) => visit.id === selectedHistoryVisitId,
+    ) ?? null;
+  const visitHistoryDetailsQuery =
+    trpc.clinical.getVisitHistoryDetails.useQuery(
+      { visitId: selectedHistoryVisitId ?? "" },
+      {
+        enabled: historyDialogOpen && Boolean(selectedHistoryVisitId),
+      },
+    );
 
   const readOnlyExisting =
     editableStep && activeDepartmentCode
@@ -569,7 +567,9 @@ export function ClinicalFormRenderer({
                 const raw = readOnlyExisting?.[field.key];
                 return (
                   <div key={field.key} className="space-y-2">
-                    <Label className="text-muted-foreground">{field.label}</Label>
+                    <Label className="text-muted-foreground">
+                      {field.label}
+                    </Label>
                     <div className="text-sm">
                       <ReadonlyClinicalFieldValue field={field} raw={raw} />
                     </div>
@@ -625,8 +625,14 @@ export function ClinicalFormRenderer({
                     <Label className="text-base">1. Visual Acuity</Label>
                     <div className="grid gap-3 md:grid-cols-3">
                       {[
-                        { key: "vaRightCorrectedDistance", label: "Right Eye (OD)" },
-                        { key: "vaLeftCorrectedDistance", label: "Left Eye (OS)" },
+                        {
+                          key: "vaRightCorrectedDistance",
+                          label: "Right Eye (OD)",
+                        },
+                        {
+                          key: "vaLeftCorrectedDistance",
+                          label: "Left Eye (OS)",
+                        },
                         { key: "iopMmhg", label: "Both Eyes (OU)" },
                       ].map((item) => (
                         <div key={item.key} className="space-y-2">
@@ -643,7 +649,9 @@ export function ClinicalFormRenderer({
                                     ? rhfField.value
                                     : ""
                                 }
-                                onChange={(e) => rhfField.onChange(e.target.value)}
+                                onChange={(e) =>
+                                  rhfField.onChange(e.target.value)
+                                }
                               />
                             )}
                           />
@@ -660,7 +668,9 @@ export function ClinicalFormRenderer({
                         id="chiefComplaint"
                         label="2. Chief Complaint"
                         value={
-                          typeof rhfField.value === "string" ? rhfField.value : ""
+                          typeof rhfField.value === "string"
+                            ? rhfField.value
+                            : ""
                         }
                         onChange={rhfField.onChange}
                         placeholder="Primary reason for the patient's visit"
@@ -689,7 +699,8 @@ export function ClinicalFormRenderer({
                             }}
                           >
                             <p className="font-medium">
-                              Ticket #{visit.ticketNumber} · {visit.visitType.name}
+                              Ticket #{visit.ticketNumber} ·{" "}
+                              {visit.visitType.name}
                             </p>
                             <p className="text-muted-foreground">
                               {visit.department.name} · {visit.status} ·{" "}
@@ -700,7 +711,10 @@ export function ClinicalFormRenderer({
                       </div>
                     )}
 
-                    <Dialog open={historyDialogOpen} onOpenChange={setHistoryDialogOpen}>
+                    <Dialog
+                      open={historyDialogOpen}
+                      onOpenChange={setHistoryDialogOpen}
+                    >
                       <DialogContent className="max-w-3xl">
                         <DialogHeader>
                           <DialogTitle>Visit History Details</DialogTitle>
@@ -710,7 +724,8 @@ export function ClinicalFormRenderer({
                         </DialogHeader>
                         {!selectedHistoryVisit ? (
                           <p className="text-sm text-muted-foreground">
-                            Select a visit from the history list to view details.
+                            Select a visit from the history list to view
+                            details.
                           </p>
                         ) : visitHistoryDetailsQuery.isLoading ? (
                           <div className="h-40 animate-pulse rounded-md bg-muted" />
@@ -723,20 +738,37 @@ export function ClinicalFormRenderer({
                             <div className="space-y-2 rounded-md border p-4 text-sm">
                               <p>
                                 <span className="font-medium">Ticket:</span> #
-                                {visitHistoryDetailsQuery.data.visit.ticketNumber}
+                                {
+                                  visitHistoryDetailsQuery.data.visit
+                                    .ticketNumber
+                                }
                               </p>
                               <p>
                                 <span className="font-medium">Patient:</span>{" "}
-                                {visitHistoryDetailsQuery.data.visit.patientName} (
-                                {visitHistoryDetailsQuery.data.visit.patientNumber})
+                                {
+                                  visitHistoryDetailsQuery.data.visit
+                                    .patientName
+                                }{" "}
+                                (
+                                {
+                                  visitHistoryDetailsQuery.data.visit
+                                    .patientNumber
+                                }
+                                )
                               </p>
                               <p>
                                 <span className="font-medium">Visit type:</span>{" "}
-                                {visitHistoryDetailsQuery.data.visit.visitTypeName}
+                                {
+                                  visitHistoryDetailsQuery.data.visit
+                                    .visitTypeName
+                                }
                               </p>
                               <p>
                                 <span className="font-medium">Department:</span>{" "}
-                                {visitHistoryDetailsQuery.data.visit.departmentName}
+                                {
+                                  visitHistoryDetailsQuery.data.visit
+                                    .departmentName
+                                }
                               </p>
                               <p>
                                 <span className="font-medium">Status:</span>{" "}
@@ -744,10 +776,12 @@ export function ClinicalFormRenderer({
                               </p>
                               <p>
                                 <span className="font-medium">Started:</span>{" "}
-                                {visitHistoryDetailsQuery.data.visit.registeredAt
+                                {visitHistoryDetailsQuery.data.visit
+                                  .registeredAt
                                   ? format(
                                       new Date(
-                                        visitHistoryDetailsQuery.data.visit.registeredAt,
+                                        visitHistoryDetailsQuery.data.visit
+                                          .registeredAt,
                                       ),
                                       "PPp",
                                     )
@@ -756,36 +790,47 @@ export function ClinicalFormRenderer({
                             </div>
 
                             <div className="space-y-3">
-                              <p className="font-medium text-sm">Collected clinical information</p>
-                              {!visitHistoryDetailsQuery.data.submissions.length ? (
+                              <p className="font-medium text-sm">
+                                Collected clinical information
+                              </p>
+                              {!visitHistoryDetailsQuery.data.submissions
+                                .length ? (
                                 <p className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">
                                   No submissions captured for this visit yet.
                                 </p>
                               ) : (
-                                visitHistoryDetailsQuery.data.submissions.map((submission) => (
-                                  <div key={submission.id} className="space-y-2 rounded-md border p-3">
-                                    <div className="text-sm">
-                                      <p className="font-medium">
-                                        {submission.departmentCode}
-                                        {submission.templateName
-                                          ? ` · ${submission.templateName}`
-                                          : ""}
-                                      </p>
-                                      <p className="text-muted-foreground">
-                                        Updated{" "}
-                                        {format(new Date(submission.updatedAt), "PPp")}
-                                        {submission.submittedByName
-                                          ? ` by ${submission.submittedByName}`
-                                          : ""}
-                                      </p>
+                                visitHistoryDetailsQuery.data.submissions.map(
+                                  (submission) => (
+                                    <div
+                                      key={submission.id}
+                                      className="space-y-2 rounded-md border p-3"
+                                    >
+                                      <div className="text-sm">
+                                        <p className="font-medium">
+                                          {submission.departmentCode}
+                                          {submission.templateName
+                                            ? ` · ${submission.templateName}`
+                                            : ""}
+                                        </p>
+                                        <p className="text-muted-foreground">
+                                          Updated{" "}
+                                          {format(
+                                            new Date(submission.updatedAt),
+                                            "PPp",
+                                          )}
+                                          {submission.submittedByName
+                                            ? ` by ${submission.submittedByName}`
+                                            : ""}
+                                        </p>
+                                      </div>
+                                      <div className="rounded-md border bg-muted/30 p-3">
+                                        <VisitHistorySubmissionDataPlain
+                                          data={submission.data}
+                                        />
+                                      </div>
                                     </div>
-                                    <div className="rounded-md border bg-muted/30 p-3">
-                                      <VisitHistorySubmissionDataPlain
-                                        data={submission.data}
-                                      />
-                                    </div>
-                                  </div>
-                                ))
+                                  ),
+                                )
                               )}
                             </div>
                           </div>
@@ -802,7 +847,9 @@ export function ClinicalFormRenderer({
                         id="externalExam"
                         label="4. Examination"
                         value={
-                          typeof rhfField.value === "string" ? rhfField.value : ""
+                          typeof rhfField.value === "string"
+                            ? rhfField.value
+                            : ""
                         }
                         onChange={rhfField.onChange}
                         placeholder="External eye exam, slit-lamp findings, pressure tests"
@@ -820,11 +867,25 @@ export function ClinicalFormRenderer({
                       <p>ADD</p>
                     </div>
                     {[
-                      { eye: "R. Eye (OD)", sph: "rxRightSph", cyl: "rxRightCyl", axis: "rxRightAxis", add: "rxRightAdd" },
-                      { eye: "L. Eye (OS)", sph: "rxLeftSph", cyl: "rxLeftCyl", axis: "rxLeftAxis", add: "rxLeftAdd" },
+                      {
+                        eye: "R. Eye (OD)",
+                        sph: "rxRightSph",
+                        cyl: "rxRightCyl",
+                        axis: "rxRightAxis",
+                        add: "rxRightAdd",
+                      },
+                      {
+                        eye: "L. Eye (OS)",
+                        sph: "rxLeftSph",
+                        cyl: "rxLeftCyl",
+                        axis: "rxLeftAxis",
+                        add: "rxLeftAdd",
+                      },
                     ].map((row) => (
                       <div key={row.eye} className="grid grid-cols-5 gap-2">
-                        <div className="flex items-center text-sm font-medium">{row.eye}</div>
+                        <div className="flex items-center text-sm font-medium">
+                          {row.eye}
+                        </div>
                         {[row.sph, row.cyl, row.axis, row.add].map((key) => (
                           <Controller
                             key={key}
@@ -838,7 +899,9 @@ export function ClinicalFormRenderer({
                                     ? rhfField.value
                                     : ""
                                 }
-                                onChange={(e) => rhfField.onChange(e.target.value)}
+                                onChange={(e) =>
+                                  rhfField.onChange(e.target.value)
+                                }
                               />
                             )}
                           />
@@ -853,13 +916,21 @@ export function ClinicalFormRenderer({
                     render={({ field: rhfField }) => (
                       <div className="space-y-2">
                         <Label className="text-base">6. Diagnosis</Label>
-                        <label className="flex items-center gap-2 rounded-md border px-3 py-2 text-sm">
+                        <div className="flex items-center gap-2 rounded-md border px-3 py-2 text-sm">
                           <Checkbox
+                            id="diagnosisBothEyes"
                             checked={rhfField.value === true}
-                            onCheckedChange={(v) => rhfField.onChange(v === true)}
+                            onCheckedChange={(v) =>
+                              rhfField.onChange(v === true)
+                            }
                           />
-                          Diagnosis applies to both eyes
-                        </label>
+                          <Label
+                            htmlFor="diagnosisBothEyes"
+                            className="cursor-pointer"
+                          >
+                            Diagnosis applies to both eyes
+                          </Label>
+                        </div>
                       </div>
                     )}
                   />
@@ -872,7 +943,9 @@ export function ClinicalFormRenderer({
                         id="commentsAdvice"
                         label="7. Doctor's Notes"
                         value={
-                          typeof rhfField.value === "string" ? rhfField.value : ""
+                          typeof rhfField.value === "string"
+                            ? rhfField.value
+                            : ""
                         }
                         onChange={rhfField.onChange}
                         placeholder="Recommendations, follow-up instruction, or lens type advice"
@@ -958,7 +1031,10 @@ export function ClinicalFormRenderer({
                       );
                     }
 
-                    if (field.type === "richtext" || field.type === "textarea") {
+                    if (
+                      field.type === "richtext" ||
+                      field.type === "textarea"
+                    ) {
                       return (
                         <Controller
                           key={fieldKey}
@@ -1067,7 +1143,9 @@ export function ClinicalFormRenderer({
                                   ? rhfField.value
                                   : ""
                               }
-                              onChange={(e) => rhfField.onChange(e.target.value)}
+                              onChange={(e) =>
+                                rhfField.onChange(e.target.value)
+                              }
                             />
                           )}
                         />

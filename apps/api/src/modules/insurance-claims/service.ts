@@ -297,9 +297,7 @@ export const insuranceClaimsService = {
         outstanding: sql<number>`coalesce(sum(${insuranceClaims.expectedAmount} - ${insuranceClaims.amountReceived}), 0)::int`,
       })
       .from(insuranceClaims)
-      .where(
-        and(claimsWhere, sql`${insuranceClaims.status} != 'SETTLED'`),
-      );
+      .where(and(claimsWhere, sql`${insuranceClaims.status} != 'SETTLED'`));
 
     const [receivedAgg] = await db
       .select({
@@ -320,9 +318,7 @@ export const insuranceClaimsService = {
         insuranceProviders,
         eq(insuranceClaims.insuranceProviderId, insuranceProviders.id),
       )
-      .where(
-        and(claimsWhere, sql`${insuranceClaims.status} != 'SETTLED'`),
-      )
+      .where(and(claimsWhere, sql`${insuranceClaims.status} != 'SETTLED'`))
       .groupBy(insuranceClaims.insuranceProviderId, insuranceProviders.name);
 
     const providers = await this.listProviderOptions();
@@ -397,10 +393,7 @@ export const insuranceClaimsService = {
         .where(
           and(
             eq(insuranceClaims.branchId, input.branchId),
-            eq(
-              insuranceClaims.insuranceProviderId,
-              input.insuranceProviderId,
-            ),
+            eq(insuranceClaims.insuranceProviderId, input.insuranceProviderId),
             sql`${insuranceClaims.status} != 'SETTLED'`,
           ),
         )

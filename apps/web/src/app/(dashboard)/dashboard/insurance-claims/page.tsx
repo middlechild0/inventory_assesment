@@ -317,7 +317,10 @@ function InsuranceClaimsContent() {
         </h1>
         <div className="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">
           <Select value={filterMonth} onValueChange={setFilterMonth}>
-            <SelectTrigger className="w-[160px]" aria-label="Claim created month">
+            <SelectTrigger
+              className="w-[160px]"
+              aria-label="Claim created month"
+            >
               <SelectValue placeholder="Month" />
             </SelectTrigger>
             <SelectContent>
@@ -329,7 +332,10 @@ function InsuranceClaimsContent() {
             </SelectContent>
           </Select>
           <Select value={filterYear} onValueChange={setFilterYear}>
-            <SelectTrigger className="w-[100px]" aria-label="Claim created year">
+            <SelectTrigger
+              className="w-[100px]"
+              aria-label="Claim created year"
+            >
               <SelectValue placeholder="Year" />
             </SelectTrigger>
             <SelectContent>
@@ -372,7 +378,9 @@ function InsuranceClaimsContent() {
         </Card>
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium">Received (branch)</CardTitle>
+            <CardTitle className="text-sm font-medium">
+              Received (branch)
+            </CardTitle>
           </CardHeader>
           <CardContent>
             <p className="text-2xl font-semibold tabular-nums">
@@ -605,8 +613,12 @@ function InsuranceClaimsContent() {
                       <TableHead className="text-right">Received</TableHead>
                       <TableHead className="text-right">Balance</TableHead>
                       <TableHead>Status</TableHead>
-                      <TableHead className="whitespace-nowrap">Opened</TableHead>
-                      <TableHead className="whitespace-nowrap">Updated</TableHead>
+                      <TableHead className="whitespace-nowrap">
+                        Opened
+                      </TableHead>
+                      <TableHead className="whitespace-nowrap">
+                        Updated
+                      </TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
