@@ -3,7 +3,6 @@ import {
   LayoutDashboard,
   ListOrdered,
   Shield,
-  Stethoscope,
   User,
   Users,
 } from "lucide-react";
@@ -108,22 +107,12 @@ export const routes: RouteConfig[] = [
   },
 
   {
-    id: "clinical-home",
-    path: "/dashboard/clinical",
-    label: "Clinical",
-    group: "main",
-    showInSidebar: true,
-    showInSearch: true,
-    permissions: "clinical:create_consultation",
-    icon: Stethoscope,
-  },
-  {
     id: "clinical-examination",
     path: "/dashboard/clinical/examination/[id]",
     label: "Examination",
     breadcrumbLabel: "Examination",
     group: "main",
-    parentId: "clinical-home",
+    parentId: "patients-list",
     permissions: "clinical:create_consultation",
     showInSearch: false,
     showInSidebar: false,
