@@ -400,7 +400,7 @@ function InsuranceClaimsContent() {
           {!d?.byProvider.length ? (
             <p className="text-muted-foreground p-6 text-sm">None.</p>
           ) : (
-            <div className="overflow-x-auto overscroll-x-contain [-webkit-overflow-scrolling:touch]">
+            <div className="w-full overflow-x-auto overscroll-x-contain [-webkit-overflow-scrolling:touch]">
               <Table className="w-full min-w-[18rem]">
                 <TableHeader>
                   <TableRow>
@@ -476,7 +476,7 @@ function InsuranceClaimsContent() {
           ) : unsettledTotal === 0 ? (
             <p className="text-muted-foreground p-6 text-sm">No rows.</p>
           ) : (
-            <div className="overflow-x-auto overscroll-x-contain [-webkit-overflow-scrolling:touch]">
+            <div className="w-full overflow-x-auto overscroll-x-contain [-webkit-overflow-scrolling:touch]">
               <Table className="min-w-[52rem] w-full">
                 <TableHeader>
                   <TableRow>
@@ -597,7 +597,7 @@ function InsuranceClaimsContent() {
             ) : settledTotal === 0 ? (
               <p className="text-muted-foreground p-6 text-sm">No rows.</p>
             ) : (
-              <div className="overflow-x-auto overscroll-x-contain [-webkit-overflow-scrolling:touch]">
+              <div className="w-full overflow-x-auto overscroll-x-contain [-webkit-overflow-scrolling:touch]">
                 <Table className="min-w-[56rem] w-full">
                   <TableHeader>
                     <TableRow>

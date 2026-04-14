@@ -316,97 +316,99 @@ function ReportingContent() {
               No visits this month.
             </p>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>When</TableHead>
-                  <TableHead>Patient #</TableHead>
-                  <TableHead>Name</TableHead>
-                  <TableHead>Ticket</TableHead>
-                  {showMoneyColumns ? (
-                    <>
-                      <TableHead className="text-right">Total</TableHead>
-                      <TableHead className="text-right">Paid</TableHead>
-                    </>
-                  ) : null}
-                  <TableHead>Queue status</TableHead>
-                  {showPaymentColumn ? (
-                    <TableHead>Payment status</TableHead>
-                  ) : null}
-                  <TableHead>
-                    {data?.role === "doctor" ? "Department / notes" : "Notes"}
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {isLoading ? (
+            <div className="w-full overflow-x-auto">
+              <Table>
+                <TableHeader>
                   <TableRow>
-                    <TableCell
-                      colSpan={reportingTableColCount}
-                      className="text-muted-foreground"
-                    >
-                      Loading…
-                    </TableCell>
+                    <TableHead>When</TableHead>
+                    <TableHead>Patient #</TableHead>
+                    <TableHead>Name</TableHead>
+                    <TableHead>Ticket</TableHead>
+                    {showMoneyColumns ? (
+                      <>
+                        <TableHead className="text-right">Total</TableHead>
+                        <TableHead className="text-right">Paid</TableHead>
+                      </>
+                    ) : null}
+                    <TableHead>Queue status</TableHead>
+                    {showPaymentColumn ? (
+                      <TableHead>Payment status</TableHead>
+                    ) : null}
+                    <TableHead>
+                      {data?.role === "doctor" ? "Department / notes" : "Notes"}
+                    </TableHead>
                   </TableRow>
-                ) : (
-                  data?.rows.map((row) => (
-                    <TableRow key={row.id}>
-                      <TableCell className="whitespace-nowrap">
-                        {formatTs(row.occurredAt)}
-                      </TableCell>
-                      <TableCell>
-                        <Link
-                          href={`/dashboard/patients/${row.patientId}`}
-                          className="text-primary font-medium underline-offset-4 hover:underline"
-                        >
-                          {row.patientNumber}
-                        </Link>
-                      </TableCell>
-                      <TableCell>
-                        <Link
-                          href={`/dashboard/patients/${row.patientId}`}
-                          className="hover:underline"
-                        >
-                          {row.firstName} {row.lastName}
-                        </Link>
-                      </TableCell>
-                      <TableCell className="font-mono text-xs">
-                        {row.ticketNumber}
-                      </TableCell>
-                      {showMoneyColumns ? (
-                        <>
-                          <TableCell className="text-right tabular-nums">
-                            {row.invoice
-                              ? formatMoneyKes(row.invoice.invoiceTotal)
-                              : "—"}
-                          </TableCell>
-                          <TableCell className="text-right tabular-nums">
-                            {row.invoice
-                              ? formatMoneyKes(row.invoice.amountPaid)
-                              : "—"}
-                          </TableCell>
-                        </>
-                      ) : null}
-                      <TableCell>
-                        <QueueStatusBadge
-                          status={row.queueStatus as QueueStatus}
-                        />
-                      </TableCell>
-                      {showPaymentColumn ? (
-                        <TableCell>
-                          <PaymentStatusBadge
-                            status={row.paymentStatus as PaymentBadge}
-                          />
-                        </TableCell>
-                      ) : null}
-                      <TableCell className="max-w-[220px] truncate text-muted-foreground text-xs">
-                        {row.detail || "—"}
+                </TableHeader>
+                <TableBody>
+                  {isLoading ? (
+                    <TableRow>
+                      <TableCell
+                        colSpan={reportingTableColCount}
+                        className="text-muted-foreground"
+                      >
+                        Loading…
                       </TableCell>
                     </TableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
+                  ) : (
+                    data?.rows.map((row) => (
+                      <TableRow key={row.id}>
+                        <TableCell className="whitespace-nowrap">
+                          {formatTs(row.occurredAt)}
+                        </TableCell>
+                        <TableCell>
+                          <Link
+                            href={`/dashboard/patients/${row.patientId}`}
+                            className="text-primary font-medium underline-offset-4 hover:underline"
+                          >
+                            {row.patientNumber}
+                          </Link>
+                        </TableCell>
+                        <TableCell>
+                          <Link
+                            href={`/dashboard/patients/${row.patientId}`}
+                            className="hover:underline"
+                          >
+                            {row.firstName} {row.lastName}
+                          </Link>
+                        </TableCell>
+                        <TableCell className="font-mono text-xs">
+                          {row.ticketNumber}
+                        </TableCell>
+                        {showMoneyColumns ? (
+                          <>
+                            <TableCell className="text-right tabular-nums">
+                              {row.invoice
+                                ? formatMoneyKes(row.invoice.invoiceTotal)
+                                : "—"}
+                            </TableCell>
+                            <TableCell className="text-right tabular-nums">
+                              {row.invoice
+                                ? formatMoneyKes(row.invoice.amountPaid)
+                                : "—"}
+                            </TableCell>
+                          </>
+                        ) : null}
+                        <TableCell>
+                          <QueueStatusBadge
+                            status={row.queueStatus as QueueStatus}
+                          />
+                        </TableCell>
+                        {showPaymentColumn ? (
+                          <TableCell>
+                            <PaymentStatusBadge
+                              status={row.paymentStatus as PaymentBadge}
+                            />
+                          </TableCell>
+                        ) : null}
+                        <TableCell className="max-w-[220px] truncate text-muted-foreground text-xs">
+                          {row.detail || "—"}
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
+            </div>
           )}
         </CardContent>
       </Card>

@@ -253,6 +253,13 @@ export type ReportingDashboard = {
   rows: ReportingDashboardRow[];
 };
 
+export type ReportingDayEndExport = {
+  generatedAt: Date;
+  showMoney: boolean;
+  showPaymentStatusColumn?: boolean;
+  rows: ReportingDashboardRow[];
+};
+
 export class ReportingService {
   async getKpis(input: ReportingKpisInput): Promise<ReportingKpis> {
     const startOfToday = new Date();
@@ -1184,6 +1191,38 @@ export class ReportingService {
         { label: "Incomplete invoices", value: incomplete },
         { label: "Billed (month)", value: billedMonth, unit: "money" },
       ],
+      rows,
+    };
+  }
+
+  async getDayEndExport(input: {
+    branchId: number;
+    role: ReportingDashboardRole;
+    doctorUserId: string;
+    canViewFinancial: boolean;
+    summaryIncludes?: {
+      patient: boolean;
+      financial: boolean;
+      prescriptions: boolean;
+    };
+  }): Promise<ReportingDayEndExport> {
+    const now = new Date();
+    const monthly = await this.getDashboard({
+      ...input,
+      year: now.getFullYear(),
+      month: now.getMonth() + 1,
+    });
+    const startOfToday = new Date(now);
+    startOfToday.setHours(0, 0, 0, 0);
+    const endOfToday = new Date(startOfToday);
+    endOfToday.setDate(endOfToday.getDate() + 1);
+    const rows = monthly.rows.filter(
+      (row) => row.occurredAt >= startOfToday && row.occurredAt < endOfToday,
+    );
+    return {
+      generatedAt: now,
+      showMoney: monthly.showMoney,
+      showPaymentStatusColumn: monthly.showPaymentStatusColumn,
       rows,
     };
   }

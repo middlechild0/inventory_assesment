@@ -6,10 +6,12 @@ import {
   AddLineItemSchema,
   AddManualLineItemSchema,
   GetInvoiceForVisitSchema,
+  GetStepChargeOptionsSchema,
   IssueInvoiceSchema,
   RecordPaymentSchema,
   RemoveLineItemSchema,
   UpdateManualLineItemSchema,
+  UpsertStepChargeSchema,
 } from "./schemas";
 import { billingService } from "./service";
 
@@ -26,6 +28,13 @@ export const billingRouter = router({
     .input(GetInvoiceForVisitSchema)
     .query(async ({ input }) => {
       return billingService.getInvoiceForVisit(input);
+    }),
+
+  getStepChargeOptions: protectedProcedure
+    .use(hasPermission("billing:add_line_item"))
+    .input(GetStepChargeOptionsSchema)
+    .query(async ({ input }) => {
+      return billingService.getStepChargeOptions(input);
     }),
 
   /**
@@ -66,6 +75,21 @@ export const billingRouter = router({
     .mutation(async ({ input, ctx }) => {
       return billingService.updateManualLineItem(input, {
         actorUserId: ctx.authUserId!,
+      });
+    }),
+
+  upsertStepCharge: protectedProcedure
+    .use(hasPermission("billing:add_line_item"))
+    .use(withAuditLog("billing:add_line_item", "invoice_line_item"))
+    .input(UpsertStepChargeSchema)
+    .mutation(async ({ input, ctx }) => {
+      const hasOverridePermission =
+        ctx.isSuperuser ||
+        ctx.isStaffAdmin ||
+        ctx.permissionKeys.includes("billing:override_price");
+      return billingService.upsertStepCharge(input, {
+        actorUserId: ctx.authUserId!,
+        hasOverridePermission,
       });
     }),
 

@@ -208,12 +208,13 @@ export default function ClinicalVisitPage({
     > = {};
     for (const line of invoiceQuery.data?.lineItems ?? []) {
       if (!line.isManual || !line.departmentSourceCode) continue;
+      const note = line.chargeNote ?? undefined;
       out[line.departmentSourceCode] = {
         lineItemId: line.id,
         serviceName: line.billableItemName,
         amount: line.unitPrice,
         quantity: line.quantity,
-        note: line.chargeNote ?? undefined,
+        note,
       };
     }
     return out;

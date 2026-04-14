@@ -30,6 +30,21 @@ export const AddManualLineItemSchema = z.object({
   note: z.string().trim().max(500).optional(),
 });
 
+export const GetStepChargeOptionsSchema = z.object({
+  visitId: z.string().uuid(),
+  priceBookId: z.number().int().positive().optional(),
+});
+
+export const UpsertStepChargeSchema = z.object({
+  visitId: z.string().uuid(),
+  departmentCode: z.string().min(1),
+  priceBookId: z.number().int().positive(),
+  billableItemId: z.number().int().positive(),
+  quantity: z.number().int().positive().default(1),
+  adjustmentAmount: z.number().int().default(0),
+  note: z.string().trim().max(500).optional(),
+});
+
 export const UpdateManualLineItemSchema = z.object({
   lineItemId: z.number().int().positive(),
   departmentCode: z.string().min(1),
@@ -78,6 +93,10 @@ export const RecordPaymentSchema = z
 export type GetInvoiceForVisitInput = z.infer<typeof GetInvoiceForVisitSchema>;
 export type AddLineItemInput = z.infer<typeof AddLineItemSchema>;
 export type AddManualLineItemInput = z.infer<typeof AddManualLineItemSchema>;
+export type GetStepChargeOptionsInput = z.infer<
+  typeof GetStepChargeOptionsSchema
+>;
+export type UpsertStepChargeInput = z.infer<typeof UpsertStepChargeSchema>;
 export type UpdateManualLineItemInput = z.infer<
   typeof UpdateManualLineItemSchema
 >;
