@@ -6,13 +6,6 @@ import { Calendar } from "@visyx/ui/calendar";
 import { Card, CardContent, CardHeader, CardTitle } from "@visyx/ui/card";
 import { Checkbox } from "@visyx/ui/checkbox";
 import { cn } from "@visyx/ui/cn";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@visyx/ui/dialog";
 import { Input } from "@visyx/ui/input";
 import { Label } from "@visyx/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@visyx/ui/popover";
@@ -29,7 +22,6 @@ import * as React from "react";
 import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
 import { SimpleRichTextEditor } from "@/components/rich-text";
-import { trpc } from "@/trpc/client";
 import { CashierBillingSection } from "./components/CashierBillingSection";
 import { NoStepPermissionCard } from "./components/NoStepPermissionCard";
 import { StageChargesCard } from "./components/StageChargesCard";
@@ -54,6 +46,7 @@ export type {
 type ClinicalFormRendererProps = {
   steps: ClinicalTemplateStep[];
   currentStepIndex: number;
+  isSavingExternal?: boolean;
   /** When true, shows saved clinical data only (no billing, no save). */
   readOnly?: boolean;
   allowedDepartmentCodes?: string[];
@@ -124,110 +117,18 @@ function buildZodShape(fields: ClinicalTemplateField[]) {
 
   for (const field of fields) {
     if (field.type === "checkbox") {
-      shape[field.key] = z.boolean();
+      shape[field.key] = z.boolean().optional();
       continue;
     }
 
-    shape[field.key] = z.string();
+    // All template fields are optional by product requirement.
+    shape[field.key] = z.string().optional();
   }
 
   return z.object(shape);
 }
 
 /** Convert stored HTML (richtext) to readable plain text for dialogs — never render HTML. */
-function htmlStringToPlainText(html: string): string {
-  const trimmed = html.trim();
-  if (!trimmed) return "";
-  if (typeof document !== "undefined") {
-    const doc = new DOMParser().parseFromString(trimmed, "text/html");
-    const text = doc.body?.textContent ?? "";
-    return text.replace(/\s+/g, " ").trim();
-  }
-  return trimmed
-    .replace(/<[^>]+>/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-function stringLooksLikeHtml(s: string): boolean {
-  return /<[a-z][\s\S]*>/i.test(s.trim());
-}
-
-function humanizeClinicalFieldKey(key: string): string {
-  const spaced = key.replace(/_/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2");
-  if (!spaced.length) return key;
-  return spaced.charAt(0).toUpperCase() + spaced.slice(1);
-}
-
-function clinicalValueToPlainText(value: unknown, depth = 0): string {
-  if (value === null || value === undefined) return "—";
-  if (typeof value === "boolean") return value ? "Yes" : "No";
-  if (typeof value === "number") return String(value);
-  if (typeof value === "string") {
-    const t = value.trim();
-    if (!t) return "—";
-    if (stringLooksLikeHtml(t)) return htmlStringToPlainText(t) || "—";
-    return t;
-  }
-  if (Array.isArray(value)) {
-    if (value.length === 0) return "—";
-    return value
-      .map((item) => clinicalValueToPlainText(item, depth + 1))
-      .join(", ");
-  }
-  if (typeof value === "object") {
-    const entries = Object.entries(value as Record<string, unknown>);
-    if (entries.length === 0) return "—";
-    if (depth >= 4) {
-      try {
-        return JSON.stringify(value);
-      } catch {
-        return "[object]";
-      }
-    }
-    return entries
-      .map(
-        ([k, v]) =>
-          `${humanizeClinicalFieldKey(k)}: ${clinicalValueToPlainText(v, depth + 1)}`,
-      )
-      .join("\n");
-  }
-  return String(value);
-}
-
-function VisitHistorySubmissionDataPlain({ data }: { data: unknown }) {
-  if (data === null || data === undefined) {
-    return <p className="text-sm text-muted-foreground">—</p>;
-  }
-  if (typeof data !== "object" || Array.isArray(data)) {
-    return (
-      <p className="whitespace-pre-wrap text-sm text-foreground">
-        {clinicalValueToPlainText(data)}
-      </p>
-    );
-  }
-  const entries = Object.entries(data as Record<string, unknown>).filter(
-    ([, v]) => v !== undefined,
-  );
-  if (entries.length === 0) {
-    return <p className="text-sm text-muted-foreground">—</p>;
-  }
-  return (
-    <dl className="space-y-2 text-sm">
-      {entries.map(([key, value]) => (
-        <div key={key}>
-          <dt className="font-medium text-foreground">
-            {humanizeClinicalFieldKey(key)}
-          </dt>
-          <dd className="whitespace-pre-wrap text-muted-foreground">
-            {clinicalValueToPlainText(value)}
-          </dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
-
 function getDefaultValueForField(
   field: ClinicalTemplateField,
   existing?: unknown,
@@ -272,6 +173,7 @@ function ReadonlyClinicalFieldValue({
 export function ClinicalFormRenderer({
   steps,
   currentStepIndex,
+  isSavingExternal = false,
   readOnly = false,
   allowedDepartmentCodes,
   savedDepartmentCodes,
@@ -279,8 +181,6 @@ export function ClinicalFormRenderer({
   stepChargeTotals,
   existingManualChargeByDepartmentCode,
   initialDataByDepartmentCode,
-  patientId,
-  branchId,
   onSave,
   cashierBilling,
   insuranceProviderOptions,
@@ -316,10 +216,6 @@ export function ClinicalFormRenderer({
   const [chargeServiceName, setChargeServiceName] = React.useState("");
   const [chargeAmount, setChargeAmount] = React.useState("");
   const [chargeNote, setChargeNote] = React.useState("");
-  const [historyDialogOpen, setHistoryDialogOpen] = React.useState(false);
-  const [selectedHistoryVisitId, setSelectedHistoryVisitId] = React.useState<
-    string | null
-  >(null);
 
   React.useEffect(() => {
     if (!visibleSteps.length) {
@@ -396,6 +292,11 @@ export function ClinicalFormRenderer({
     mode: "onBlur",
   });
   const { isSubmitting } = form.formState;
+  const isSaving = isSubmitting || isSavingExternal;
+  const getFieldError = (fieldKey: string) =>
+    form.formState.errors[fieldKey]?.message
+      ? String(form.formState.errors[fieldKey]?.message)
+      : undefined;
 
   // When templates/initial data changes, ensure the editable form resets.
 
@@ -452,6 +353,11 @@ export function ClinicalFormRenderer({
         !Number.isInteger(amount) ||
         amount <= 0
       ) {
+        form.setError("root.server", {
+          type: "manual",
+          message:
+            "When charging this stage, provide a service name and a valid positive amount.",
+        });
         return;
       }
       charge = {
@@ -461,12 +367,23 @@ export function ClinicalFormRenderer({
         note: chargeNote.trim() || undefined,
       };
     }
-    await onSave({
-      departmentCode: editableStep.departmentCode,
-      data,
-      lineItemIdToUpdate: existingChargeForActiveStep?.lineItemId,
-      charge,
-    });
+    try {
+      await onSave({
+        departmentCode: editableStep.departmentCode,
+        data,
+        lineItemIdToUpdate: existingChargeForActiveStep?.lineItemId,
+        charge,
+      });
+      form.clearErrors();
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "Failed to save this step";
+      if (/payment|billing/i.test(message)) {
+        form.setError("billingAmount", { type: "server", message });
+      } else {
+        form.setError("root.server", { type: "server", message });
+      }
+    }
   });
 
   const currentEditableDepartmentCode = editableStep?.departmentCode;
@@ -501,28 +418,6 @@ export function ClinicalFormRenderer({
   const completedCount = (steps ?? []).filter((s) =>
     savedDepartmentCodes?.has(s.departmentCode),
   ).length;
-  const visitHistoryQuery = trpc.patients.getVisitHistory.useQuery(
-    {
-      patientId: patientId ?? "",
-      branchId,
-      limit: 20,
-      activeOnly: false,
-    },
-    {
-      enabled: isCompactEyeForm && Boolean(patientId),
-    },
-  );
-  const selectedHistoryVisit =
-    visitHistoryQuery.data?.find(
-      (visit) => visit.id === selectedHistoryVisitId,
-    ) ?? null;
-  const visitHistoryDetailsQuery =
-    trpc.clinical.getVisitHistoryDetails.useQuery(
-      { visitId: selectedHistoryVisitId ?? "" },
-      {
-        enabled: historyDialogOpen && Boolean(selectedHistoryVisitId),
-      },
-    );
 
   const readOnlyExisting =
     editableStep && activeDepartmentCode
@@ -689,166 +584,23 @@ export function ClinicalFormRenderer({
                     )}
                   />
 
-                  <div className="space-y-2">
-                    <Label className="text-base">3. History</Label>
-                    {visitHistoryQuery.isLoading ? (
-                      <div className="h-40 animate-pulse rounded-md bg-muted" />
-                    ) : !visitHistoryQuery.data?.length ? (
-                      <div className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">
-                        No previous visits found.
-                      </div>
-                    ) : (
-                      <div className="max-h-56 space-y-2 overflow-y-auto rounded-md border p-2">
-                        {visitHistoryQuery.data.map((visit) => (
-                          <button
-                            key={visit.id}
-                            type="button"
-                            className="w-full rounded-md border p-3 text-left text-sm transition-colors hover:bg-muted/50"
-                            onClick={() => {
-                              setSelectedHistoryVisitId(visit.id);
-                              setHistoryDialogOpen(true);
-                            }}
-                          >
-                            <p className="font-medium">
-                              Ticket #{visit.ticketNumber} ·{" "}
-                              {visit.visitType.name}
-                            </p>
-                            <p className="text-muted-foreground">
-                              {visit.department.name} · {visit.status} ·{" "}
-                              {format(new Date(visit.registeredAt), "PPp")}
-                            </p>
-                          </button>
-                        ))}
-                      </div>
+                  <Controller
+                    name="history"
+                    control={form.control}
+                    render={({ field: rhfField }) => (
+                      <SimpleRichTextEditor
+                        id="history"
+                        label="3. History"
+                        value={
+                          typeof rhfField.value === "string"
+                            ? rhfField.value
+                            : ""
+                        }
+                        onChange={rhfField.onChange}
+                        placeholder="Relevant clinical history captured by doctor"
+                      />
                     )}
-
-                    <Dialog
-                      open={historyDialogOpen}
-                      onOpenChange={setHistoryDialogOpen}
-                    >
-                      <DialogContent className="max-w-3xl">
-                        <DialogHeader>
-                          <DialogTitle>Visit History Details</DialogTitle>
-                          <DialogDescription>
-                            Selected visit information.
-                          </DialogDescription>
-                        </DialogHeader>
-                        {!selectedHistoryVisit ? (
-                          <p className="text-sm text-muted-foreground">
-                            Select a visit from the history list to view
-                            details.
-                          </p>
-                        ) : visitHistoryDetailsQuery.isLoading ? (
-                          <div className="h-40 animate-pulse rounded-md bg-muted" />
-                        ) : !visitHistoryDetailsQuery.data ? (
-                          <p className="text-sm text-muted-foreground">
-                            No detailed clinical data found for this visit.
-                          </p>
-                        ) : (
-                          <div className="max-h-[65vh] space-y-4 overflow-y-auto pr-1">
-                            <div className="space-y-2 rounded-md border p-4 text-sm">
-                              <p>
-                                <span className="font-medium">Ticket:</span> #
-                                {
-                                  visitHistoryDetailsQuery.data.visit
-                                    .ticketNumber
-                                }
-                              </p>
-                              <p>
-                                <span className="font-medium">Patient:</span>{" "}
-                                {
-                                  visitHistoryDetailsQuery.data.visit
-                                    .patientName
-                                }{" "}
-                                (
-                                {
-                                  visitHistoryDetailsQuery.data.visit
-                                    .patientNumber
-                                }
-                                )
-                              </p>
-                              <p>
-                                <span className="font-medium">Visit type:</span>{" "}
-                                {
-                                  visitHistoryDetailsQuery.data.visit
-                                    .visitTypeName
-                                }
-                              </p>
-                              <p>
-                                <span className="font-medium">Department:</span>{" "}
-                                {
-                                  visitHistoryDetailsQuery.data.visit
-                                    .departmentName
-                                }
-                              </p>
-                              <p>
-                                <span className="font-medium">Status:</span>{" "}
-                                {visitHistoryDetailsQuery.data.visit.status}
-                              </p>
-                              <p>
-                                <span className="font-medium">Started:</span>{" "}
-                                {visitHistoryDetailsQuery.data.visit
-                                  .registeredAt
-                                  ? format(
-                                      new Date(
-                                        visitHistoryDetailsQuery.data.visit
-                                          .registeredAt,
-                                      ),
-                                      "PPp",
-                                    )
-                                  : "—"}
-                              </p>
-                            </div>
-
-                            <div className="space-y-3">
-                              <p className="font-medium text-sm">
-                                Collected clinical information
-                              </p>
-                              {!visitHistoryDetailsQuery.data.submissions
-                                .length ? (
-                                <p className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">
-                                  No submissions captured for this visit yet.
-                                </p>
-                              ) : (
-                                visitHistoryDetailsQuery.data.submissions.map(
-                                  (submission) => (
-                                    <div
-                                      key={submission.id}
-                                      className="space-y-2 rounded-md border p-3"
-                                    >
-                                      <div className="text-sm">
-                                        <p className="font-medium">
-                                          {submission.departmentCode}
-                                          {submission.templateName
-                                            ? ` · ${submission.templateName}`
-                                            : ""}
-                                        </p>
-                                        <p className="text-muted-foreground">
-                                          Updated{" "}
-                                          {format(
-                                            new Date(submission.updatedAt),
-                                            "PPp",
-                                          )}
-                                          {submission.submittedByName
-                                            ? ` by ${submission.submittedByName}`
-                                            : ""}
-                                        </p>
-                                      </div>
-                                      <div className="rounded-md border bg-muted/30 p-3">
-                                        <VisitHistorySubmissionDataPlain
-                                          data={submission.data}
-                                        />
-                                      </div>
-                                    </div>
-                                  ),
-                                )
-                              )}
-                            </div>
-                          </div>
-                        )}
-                      </DialogContent>
-                    </Dialog>
-                  </div>
+                  />
 
                   <Controller
                     name="externalExam"
@@ -999,6 +751,11 @@ export function ClinicalFormRenderer({
                           >
                             {field.label}
                           </Label>
+                          {getFieldError(fieldKey) ? (
+                            <p className="ml-auto text-xs text-destructive">
+                              {getFieldError(fieldKey)}
+                            </p>
+                          ) : null}
                         </label>
                       );
                     }
@@ -1036,6 +793,11 @@ export function ClinicalFormRenderer({
                                   ))}
                                 </SelectContent>
                               </Select>
+                              {getFieldError(fieldKey) ? (
+                                <p className="text-sm text-destructive">
+                                  {getFieldError(fieldKey)}
+                                </p>
+                              ) : null}
                             </div>
                           )}
                         />
@@ -1063,6 +825,7 @@ export function ClinicalFormRenderer({
                                 }
                                 onChange={rhfField.onChange}
                                 placeholder={field.placeholder}
+                                error={getFieldError(fieldKey)}
                               />
                             </div>
                           )}
@@ -1131,6 +894,11 @@ export function ClinicalFormRenderer({
                                     />
                                   </PopoverContent>
                                 </Popover>
+                                {getFieldError(fieldKey) ? (
+                                  <p className="text-sm text-destructive">
+                                    {getFieldError(fieldKey)}
+                                  </p>
+                                ) : null}
                               </div>
                             );
                           }}
@@ -1160,11 +928,22 @@ export function ClinicalFormRenderer({
                             />
                           )}
                         />
+                        {getFieldError(fieldKey) ? (
+                          <p className="text-sm text-destructive">
+                            {getFieldError(fieldKey)}
+                          </p>
+                        ) : null}
                       </div>
                     );
                   })}
                 </div>
               )}
+
+              {form.formState.errors.root?.server?.message ? (
+                <p className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                  {String(form.formState.errors.root.server.message)}
+                </p>
+              ) : null}
 
               {!isReceptionStep ? stageChargesCard : null}
 
@@ -1193,7 +972,7 @@ export function ClinicalFormRenderer({
                   <Button
                     type="button"
                     variant="outline"
-                    disabled={isSubmitting}
+                    disabled={isSaving}
                     onClick={() => {
                       if (editableStep) {
                         setActiveDepartmentCode(editableStep.departmentCode);
@@ -1205,9 +984,9 @@ export function ClinicalFormRenderer({
                   </Button>
                   <Button
                     type="submit"
-                    disabled={!priorWorkflowStepsSaved || isSubmitting}
+                    disabled={!priorWorkflowStepsSaved || isSaving}
                   >
-                    {isSubmitting ? (
+                    {isSaving ? (
                       <>
                         <Loader2
                           className="mr-2 size-4 animate-spin"
