@@ -46,6 +46,7 @@ export type {
 type ClinicalFormRendererProps = {
   steps: ClinicalTemplateStep[];
   currentStepIndex: number;
+  isSavingExternal?: boolean;
   /** When true, shows saved clinical data only (no billing, no save). */
   readOnly?: boolean;
   allowedDepartmentCodes?: string[];
@@ -116,11 +117,12 @@ function buildZodShape(fields: ClinicalTemplateField[]) {
 
   for (const field of fields) {
     if (field.type === "checkbox") {
-      shape[field.key] = z.boolean();
+      shape[field.key] = z.boolean().optional();
       continue;
     }
 
-    shape[field.key] = z.string();
+    // All template fields are optional by product requirement.
+    shape[field.key] = z.string().optional();
   }
 
   return z.object(shape);
@@ -171,6 +173,7 @@ function ReadonlyClinicalFieldValue({
 export function ClinicalFormRenderer({
   steps,
   currentStepIndex,
+  isSavingExternal = false,
   readOnly = false,
   allowedDepartmentCodes,
   savedDepartmentCodes,
@@ -289,6 +292,11 @@ export function ClinicalFormRenderer({
     mode: "onBlur",
   });
   const { isSubmitting } = form.formState;
+  const isSaving = isSubmitting || isSavingExternal;
+  const getFieldError = (fieldKey: string) =>
+    form.formState.errors[fieldKey]?.message
+      ? String(form.formState.errors[fieldKey]?.message)
+      : undefined;
 
   // When templates/initial data changes, ensure the editable form resets.
 
@@ -345,6 +353,11 @@ export function ClinicalFormRenderer({
         !Number.isInteger(amount) ||
         amount <= 0
       ) {
+        form.setError("root.server", {
+          type: "manual",
+          message:
+            "When charging this stage, provide a service name and a valid positive amount.",
+        });
         return;
       }
       charge = {
@@ -354,12 +367,23 @@ export function ClinicalFormRenderer({
         note: chargeNote.trim() || undefined,
       };
     }
-    await onSave({
-      departmentCode: editableStep.departmentCode,
-      data,
-      lineItemIdToUpdate: existingChargeForActiveStep?.lineItemId,
-      charge,
-    });
+    try {
+      await onSave({
+        departmentCode: editableStep.departmentCode,
+        data,
+        lineItemIdToUpdate: existingChargeForActiveStep?.lineItemId,
+        charge,
+      });
+      form.clearErrors();
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "Failed to save this step";
+      if (/payment|billing/i.test(message)) {
+        form.setError("billingAmount", { type: "server", message });
+      } else {
+        form.setError("root.server", { type: "server", message });
+      }
+    }
   });
 
   const currentEditableDepartmentCode = editableStep?.departmentCode;
@@ -727,6 +751,11 @@ export function ClinicalFormRenderer({
                           >
                             {field.label}
                           </Label>
+                          {getFieldError(fieldKey) ? (
+                            <p className="ml-auto text-xs text-destructive">
+                              {getFieldError(fieldKey)}
+                            </p>
+                          ) : null}
                         </label>
                       );
                     }
@@ -764,6 +793,11 @@ export function ClinicalFormRenderer({
                                   ))}
                                 </SelectContent>
                               </Select>
+                              {getFieldError(fieldKey) ? (
+                                <p className="text-sm text-destructive">
+                                  {getFieldError(fieldKey)}
+                                </p>
+                              ) : null}
                             </div>
                           )}
                         />
@@ -791,6 +825,7 @@ export function ClinicalFormRenderer({
                                 }
                                 onChange={rhfField.onChange}
                                 placeholder={field.placeholder}
+                                error={getFieldError(fieldKey)}
                               />
                             </div>
                           )}
@@ -859,6 +894,11 @@ export function ClinicalFormRenderer({
                                     />
                                   </PopoverContent>
                                 </Popover>
+                                {getFieldError(fieldKey) ? (
+                                  <p className="text-sm text-destructive">
+                                    {getFieldError(fieldKey)}
+                                  </p>
+                                ) : null}
                               </div>
                             );
                           }}
@@ -888,11 +928,22 @@ export function ClinicalFormRenderer({
                             />
                           )}
                         />
+                        {getFieldError(fieldKey) ? (
+                          <p className="text-sm text-destructive">
+                            {getFieldError(fieldKey)}
+                          </p>
+                        ) : null}
                       </div>
                     );
                   })}
                 </div>
               )}
+
+              {form.formState.errors.root?.server?.message ? (
+                <p className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                  {String(form.formState.errors.root.server.message)}
+                </p>
+              ) : null}
 
               {!isReceptionStep ? stageChargesCard : null}
 
@@ -921,7 +972,7 @@ export function ClinicalFormRenderer({
                   <Button
                     type="button"
                     variant="outline"
-                    disabled={isSubmitting}
+                    disabled={isSaving}
                     onClick={() => {
                       if (editableStep) {
                         setActiveDepartmentCode(editableStep.departmentCode);
@@ -933,9 +984,9 @@ export function ClinicalFormRenderer({
                   </Button>
                   <Button
                     type="submit"
-                    disabled={!priorWorkflowStepsSaved || isSubmitting}
+                    disabled={!priorWorkflowStepsSaved || isSaving}
                   >
-                    {isSubmitting ? (
+                    {isSaving ? (
                       <>
                         <Loader2
                           className="mr-2 size-4 animate-spin"

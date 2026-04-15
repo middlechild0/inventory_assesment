@@ -175,6 +175,11 @@ export default function ClinicalVisitPage({
       );
     },
   });
+  const clinicalSavePending =
+    saveSubmissionMut.isPending ||
+    addManualLineItemMut.isPending ||
+    updateManualLineItemMut.isPending ||
+    advanceWorkflowMut.isPending;
 
   const initialDataByDepartmentCode = useMemo(() => {
     const payload: Record<string, Record<string, unknown>> = {};
@@ -344,6 +349,7 @@ export default function ClinicalVisitPage({
         <ClinicalFormRenderer
           steps={steps}
           currentStepIndex={currentStepIndex}
+          isSavingExternal={clinicalSavePending}
           patientId={patientId}
           branchId={branchId}
           initialDataByDepartmentCode={initialByDept}
