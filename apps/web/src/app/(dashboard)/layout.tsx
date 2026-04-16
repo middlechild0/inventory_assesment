@@ -8,7 +8,6 @@ import { usePathname, useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import { useSession } from "@/app/auth/_hooks/use-session";
 import { DashboardBreadcrumb } from "./dashboard/_components/dashboard-breadcrumb";
-import { DashboardFooterContent } from "./dashboard/_components/dashboard-footer-content";
 import { DashboardSidebar } from "./dashboard/_components/dashboard-sidebar";
 import { ZeroPermissionBanner } from "./dashboard/_components/zero-permission-banner";
 import { useQueueSubscription } from "./dashboard/_hooks/use-queue-subscription";
@@ -85,7 +84,6 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
         />
         <ZeroPermissionBanner />
         <BranchReadyGate>{children}</BranchReadyGate>
-        <DashboardFooterContent />
       </SidebarInset>
     </SidebarProvider>
   );

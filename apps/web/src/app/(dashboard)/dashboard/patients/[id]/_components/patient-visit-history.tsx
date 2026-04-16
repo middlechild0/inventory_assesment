@@ -48,6 +48,9 @@ export function PatientVisitHistory({
 
   const router = useRouter();
   const { hasPermission } = useAuth();
+  const canViewVisitClinicalRecord = hasPermission(
+    "clinical:view_consultations",
+  );
 
   const activeVisits =
     visits?.filter((visit) => ACTIVE_VISIT_STATUSES.has(visit.status)) ?? [];
@@ -124,6 +127,9 @@ export function PatientVisitHistory({
                   <TableHead>Priority</TableHead>
                   <TableHead>Started</TableHead>
                   <TableHead>Completed</TableHead>
+                  {canViewVisitClinicalRecord ? (
+                    <TableHead className="text-right">Actions</TableHead>
+                  ) : null}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -156,6 +162,22 @@ export function PatientVisitHistory({
                         ? format(new Date(visit.completedAt), "PPp")
                         : "—"}
                     </TableCell>
+                    {canViewVisitClinicalRecord ? (
+                      <TableCell className="text-right">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => {
+                            router.push(
+                              `/dashboard/patients/${patientId}/clinical/${visit.id}/review`,
+                            );
+                          }}
+                        >
+                          View
+                        </Button>
+                      </TableCell>
+                    ) : null}
                   </TableRow>
                 ))}
               </TableBody>

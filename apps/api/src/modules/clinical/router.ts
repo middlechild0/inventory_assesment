@@ -1,10 +1,14 @@
 import { TRPCError } from "@trpc/server";
 import { protectedProcedure, router } from "../../trpc/init";
 import { withAuditLog } from "../../trpc/middleware/withAudit";
-import { hasPermission } from "../../trpc/middleware/withPermission";
+import {
+  canSaveClinicalDepartmentStep,
+  hasPermission,
+} from "../../trpc/middleware/withPermission";
 import {
   GetSubmissionSchema,
   GetVisitClinicalModelSchema,
+  GetVisitHistoryDetailsSchema,
   GetVisitSubmissionsSchema,
   SaveSubmissionSchema,
 } from "./schemas";
@@ -39,12 +43,19 @@ export const clinicalRouter = router({
       return clinicalService.getVisitSubmissions(input);
     }),
 
+  getVisitHistoryDetails: protectedProcedure
+    .input(GetVisitHistoryDetailsSchema)
+    .use(hasPermission("clinical:view_consultations"))
+    .query(async ({ input }) => {
+      return clinicalService.getVisitHistoryDetails(input);
+    }),
+
   saveSubmission: protectedProcedure
     .input(SaveSubmissionSchema)
-    .use(hasPermission("clinical:create_consultation"))
+    .use(canSaveClinicalDepartmentStep())
     .use(
       withAuditLog(
-        "clinical:create_consultation",
+        "clinical:save_submission",
         "clinical_submission",
         (input) => `${input.visitId}:${input.departmentCode}`,
       ),

@@ -17,6 +17,10 @@ export const GetVisitSubmissionsSchema = z.object({
   visitId: VisitIdSchema,
 });
 
+export const GetVisitHistoryDetailsSchema = z.object({
+  visitId: VisitIdSchema,
+});
+
 export const GetSubmissionSchema = z.object({
   visitId: VisitIdSchema,
   departmentCode: DepartmentCodeSchema,

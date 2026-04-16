@@ -128,12 +128,18 @@ export function BranchProvider({ children }: { children: ReactNode }) {
     // This avoids picking an arbitrary branch and then switching again once we learn staff.primaryBranchId.
     if (nextId == null && authLoading) return;
 
-    // If the user has no staff record (or is a superuser), a null branch is valid.
-    if (nextId == null && (isSuperuser || staff == null)) return;
+    // Superusers: default to the first active branch so branch-scoped APIs (tRPC + cookie header)
+    // always have a concrete `x-branch-id`. Users can still switch in the branch picker.
+    if (nextId == null && isSuperuser && activeBranches.length > 0) {
+      nextId = activeBranches[0]?.id ?? null;
+    }
 
-    // Fallback to staff.primaryBranchId, then first active branch.
-    if (nextId == null) {
-      const primary = staff?.primaryBranchId ?? null;
+    // Authenticated user without a staff row (and not superuser): leave branch unset.
+    if (nextId == null && staff == null && !isSuperuser) return;
+
+    // Staff: fallback to primaryBranchId, then first active branch.
+    if (nextId == null && staff) {
+      const primary = staff.primaryBranchId ?? null;
       if (primary != null && activeIds.has(primary)) {
         nextId = primary;
       } else {

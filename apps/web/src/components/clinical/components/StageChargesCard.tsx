@@ -12,12 +12,10 @@ type StageChargesCardProps = {
   chargeFee: boolean;
   chargeServiceName: string;
   chargeAmount: string;
-  chargeQuantity: string;
   chargeNote: string;
   onChargeFeeChange: (checked: boolean) => void;
   onChargeServiceNameChange: (value: string) => void;
   onChargeAmountChange: (value: string) => void;
-  onChargeQuantityChange: (value: string) => void;
   onChargeNoteChange: (value: string) => void;
 };
 
@@ -28,12 +26,10 @@ export function StageChargesCard({
   chargeFee,
   chargeServiceName,
   chargeAmount,
-  chargeQuantity,
   chargeNote,
   onChargeFeeChange,
   onChargeServiceNameChange,
   onChargeAmountChange,
-  onChargeQuantityChange,
   onChargeNoteChange,
 }: StageChargesCardProps) {
   return (
@@ -91,16 +87,6 @@ export function StageChargesCard({
                     value={chargeAmount}
                     onChange={(e) => onChargeAmountChange(e.target.value)}
                     placeholder="0"
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label>Quantity</Label>
-                  <Input
-                    type="text"
-                    inputMode="numeric"
-                    pattern="[0-9]*"
-                    value={chargeQuantity}
-                    onChange={(e) => onChargeQuantityChange(e.target.value)}
                   />
                 </div>
                 <div className="space-y-2 md:col-span-2">

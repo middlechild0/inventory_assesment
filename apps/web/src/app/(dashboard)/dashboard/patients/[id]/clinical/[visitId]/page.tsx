@@ -51,6 +51,14 @@ export default function ClinicalVisitPage({
     { enabled: Boolean(branchId) && Boolean(visitId) },
   );
 
+  const insuranceProvidersForClaimsQuery =
+    trpc.insuranceClaims.listProviderOptions.useQuery(undefined, {
+      enabled:
+        Boolean(branchId) &&
+        (hasPermission("billing:view_insurance_claims") ||
+          hasPermission("billing:record_payment")),
+    });
+
   const saveSubmissionMut = trpc.clinical.saveSubmission.useMutation({
     onSuccess: async (_data, variables) => {
       await Promise.all([
@@ -92,7 +100,10 @@ export default function ClinicalVisitPage({
       toast.success("Payment recorded");
     },
   });
-  const debugCanEditClinical = hasPermission("clinical:create_consultation");
+  const debugCanEditClinical =
+    hasPermission("clinical:create_consultation") ||
+    (hasPermission("billing:add_line_item") &&
+      hasPermission("clinical:view_consultations"));
   const debugCanViewClinical = hasPermission("clinical:view_consultations");
   const debugCanRecordPayment = hasPermission("billing:record_payment");
   const debugCanEditInvoice = hasPermission("billing:edit_invoice");
@@ -164,6 +175,11 @@ export default function ClinicalVisitPage({
       );
     },
   });
+  const clinicalSavePending =
+    saveSubmissionMut.isPending ||
+    addManualLineItemMut.isPending ||
+    updateManualLineItemMut.isPending ||
+    advanceWorkflowMut.isPending;
 
   const initialDataByDepartmentCode = useMemo(() => {
     const payload: Record<string, Record<string, unknown>> = {};
@@ -197,12 +213,13 @@ export default function ClinicalVisitPage({
     > = {};
     for (const line of invoiceQuery.data?.lineItems ?? []) {
       if (!line.isManual || !line.departmentSourceCode) continue;
+      const note = line.chargeNote ?? undefined;
       out[line.departmentSourceCode] = {
         lineItemId: line.id,
         serviceName: line.billableItemName,
         amount: line.unitPrice,
         quantity: line.quantity,
-        note: line.chargeNote ?? undefined,
+        note,
       };
     }
     return out;
@@ -276,7 +293,12 @@ export default function ClinicalVisitPage({
     model.currentStepIndex >= 0 ? model.currentStepIndex : 0;
   const currentDepartmentCode = model.visit.currentDepartmentCode;
 
-  const canEditClinical = hasPermission("clinical:create_consultation");
+  const canEditClinicalAsDoctor = hasPermission("clinical:create_consultation");
+  const canEditClinicalAsDepartmentStaff =
+    hasPermission("billing:add_line_item") &&
+    hasPermission("clinical:view_consultations");
+  const canEditClinical =
+    canEditClinicalAsDoctor || canEditClinicalAsDepartmentStaff;
   const canEditReceptionStep = hasPermission("patients:edit");
   const canAccessCashierStep =
     hasPermission("billing:record_payment") ||
@@ -301,6 +323,7 @@ export default function ClinicalVisitPage({
     <RouteGuard
       required={[
         "clinical:create_consultation",
+        "billing:add_line_item",
         "billing:record_payment",
         "billing:edit_invoice",
         "patients:edit",
@@ -326,6 +349,9 @@ export default function ClinicalVisitPage({
         <ClinicalFormRenderer
           steps={steps}
           currentStepIndex={currentStepIndex}
+          isSavingExternal={clinicalSavePending}
+          patientId={patientId}
+          branchId={branchId}
           initialDataByDepartmentCode={initialByDept}
           savedDepartmentCodes={savedDepartmentCodes}
           stepChargeTotals={stepChargeTotals}
@@ -333,6 +359,7 @@ export default function ClinicalVisitPage({
           existingManualChargeByDepartmentCode={
             existingManualChargeByDepartmentCode
           }
+          insuranceProviderOptions={insuranceProvidersForClaimsQuery.data ?? []}
           invoiceSummary={
             invoiceQuery.data
               ? {
@@ -395,6 +422,9 @@ export default function ClinicalVisitPage({
                       paymentMode: input.paymentMode,
                       externalReference: input.externalReference,
                       notes: input.notes,
+                      insuranceProviderId: input.insuranceProviderId,
+                      insuranceProviderSchemeId:
+                        input.insuranceProviderSchemeId,
                     });
                     const payment = result.payment;
                     if (!payment) {

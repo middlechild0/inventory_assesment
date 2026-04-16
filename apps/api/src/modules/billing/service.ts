@@ -4,11 +4,15 @@ import {
   billableItems,
   branches,
   departments,
+  insuranceClaims,
+  insuranceProviderSchemes,
+  insuranceProviders,
   invoiceLineItemOverrides,
   invoiceLineItems,
   invoices,
   payments,
   priceBookEntries,
+  priceBooks,
   products,
   services,
   taxRates,
@@ -20,10 +24,12 @@ import type {
   AddLineItemInput,
   AddManualLineItemInput,
   GetInvoiceForVisitInput,
+  GetStepChargeOptionsInput,
   IssueInvoiceInput,
   RecordPaymentInput,
   RemoveLineItemInput,
   UpdateManualLineItemInput,
+  UpsertStepChargeInput,
 } from "./schemas";
 
 // ─── Helper: lock the invoice row and return it ───────────────────────────────
@@ -105,7 +111,11 @@ export class BillingService {
    */
   async getInvoiceForVisit(input: GetInvoiceForVisitInput) {
     const [visit] = await db
-      .select({ id: visits.id, priceBookId: visits.priceBookId })
+      .select({
+        id: visits.id,
+        priceBookId: visits.priceBookId,
+        branchId: visits.branchId,
+      })
       .from(visits)
       .where(eq(visits.id, input.visitId))
       .limit(1);
@@ -198,6 +208,273 @@ export class BillingService {
       payments: paymentRows,
       priceBookId: visit.priceBookId,
     };
+  }
+
+  async getStepChargeOptions(input: GetStepChargeOptionsInput) {
+    const [visit] = await db
+      .select({
+        id: visits.id,
+        priceBookId: visits.priceBookId,
+        branchId: visits.branchId,
+      })
+      .from(visits)
+      .where(eq(visits.id, input.visitId))
+      .limit(1);
+    if (!visit) {
+      throw new TRPCError({ code: "NOT_FOUND", message: "Visit not found" });
+    }
+    const allPriceBooks = await db
+      .select({
+        id: priceBooks.id,
+        name: priceBooks.name,
+        type: priceBooks.type,
+        branchId: priceBooks.branchId,
+      })
+      .from(priceBooks)
+      .where(
+        and(
+          eq(priceBooks.isActive, true),
+          eq(priceBooks.branchId, visit.branchId),
+        ),
+      );
+
+    const selectedPriceBookId =
+      input.priceBookId ?? visit.priceBookId ?? allPriceBooks[0]?.id ?? null;
+
+    if (!selectedPriceBookId) {
+      return {
+        defaultPriceBookId: null,
+        priceBooks: [],
+        entries: [],
+      };
+    }
+
+    const entries = await db
+      .select({
+        billableItemId: billableItems.id,
+        name: billableItems.name,
+        type: billableItems.type,
+        basePrice: priceBookEntries.price,
+      })
+      .from(priceBookEntries)
+      .innerJoin(
+        billableItems,
+        eq(priceBookEntries.billableItemId, billableItems.id),
+      )
+      .where(
+        and(
+          eq(priceBookEntries.priceBookId, selectedPriceBookId),
+          eq(billableItems.isActive, true),
+        ),
+      );
+
+    return {
+      defaultPriceBookId: selectedPriceBookId,
+      priceBooks: allPriceBooks,
+      entries,
+    };
+  }
+
+  async upsertStepCharge(
+    input: UpsertStepChargeInput,
+    {
+      actorUserId,
+      hasOverridePermission,
+    }: { actorUserId: string; hasOverridePermission: boolean },
+  ) {
+    return await db.transaction(async (tx) => {
+      const [visit] = await tx
+        .select({ id: visits.id, priceBookId: visits.priceBookId })
+        .from(visits)
+        .where(eq(visits.id, input.visitId))
+        .limit(1);
+      if (!visit) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "Visit not found" });
+      }
+      const invoice = await lockInvoiceRowByVisitId(tx, input.visitId);
+      if (!invoice) {
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "Invoice not found for this visit",
+        });
+      }
+      if (invoice.status !== "DRAFT") {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: `Cannot edit items on invoice status "${invoice.status}"`,
+        });
+      }
+
+      const [billable] = await tx
+        .select({
+          id: billableItems.id,
+          name: billableItems.name,
+          serviceId: billableItems.serviceId,
+          productId: billableItems.productId,
+        })
+        .from(billableItems)
+        .where(
+          and(
+            eq(billableItems.id, input.billableItemId),
+            eq(billableItems.isActive, true),
+          ),
+        )
+        .limit(1);
+      if (!billable) {
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "Billable item not found or inactive",
+        });
+      }
+
+      const [priceEntry] = await tx
+        .select({ price: priceBookEntries.price })
+        .from(priceBookEntries)
+        .where(
+          and(
+            eq(priceBookEntries.priceBookId, input.priceBookId),
+            eq(priceBookEntries.billableItemId, billable.id),
+          ),
+        )
+        .limit(1);
+      if (!priceEntry) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message:
+            "Selected item has no configured price in this visit's price book",
+        });
+      }
+
+      if (input.adjustmentAmount !== 0 && !hasOverridePermission) {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message:
+            "Price adjustments require billing:override_price permission",
+        });
+      }
+
+      const unitPrice = Math.max(0, priceEntry.price + input.adjustmentAmount);
+      const quantity = input.quantity;
+
+      let vatExempt = true;
+      if (billable.serviceId) {
+        const [svc] = await tx
+          .select({ vatExempt: services.vatExempt })
+          .from(services)
+          .where(eq(services.id, billable.serviceId))
+          .limit(1);
+        vatExempt = svc?.vatExempt ?? true;
+      } else if (billable.productId) {
+        const [prd] = await tx
+          .select({ vatExempt: products.vatExempt })
+          .from(products)
+          .where(eq(products.id, billable.productId))
+          .limit(1);
+        vatExempt = prd?.vatExempt ?? false;
+      }
+
+      let vatAmount = 0;
+      if (!vatExempt) {
+        const [defaultTax] = await tx
+          .select({ rate: taxRates.rate })
+          .from(taxRates)
+          .where(and(eq(taxRates.isDefault, true), eq(taxRates.isActive, true)))
+          .limit(1);
+        if (defaultTax) {
+          vatAmount = Math.round(
+            (unitPrice * quantity * defaultTax.rate) / 100,
+          );
+        }
+      }
+
+      const [dept] = await tx
+        .select({ name: departments.name })
+        .from(departments)
+        .where(eq(departments.code, input.departmentCode))
+        .limit(1);
+
+      const subtotal = unitPrice * quantity;
+      const total = subtotal + vatAmount;
+      const [existingStepLine] = await tx
+        .select()
+        .from(invoiceLineItems)
+        .where(
+          and(
+            eq(invoiceLineItems.invoiceId, invoice.id),
+            eq(invoiceLineItems.departmentSourceCode, input.departmentCode),
+          ),
+        )
+        .limit(1);
+
+      const notePrefix = "[STEP_CHARGE]";
+      const chargeNote = input.note?.trim()
+        ? `${notePrefix} ${input.note.trim()}`
+        : notePrefix;
+
+      if (!existingStepLine) {
+        const [created] = await tx
+          .insert(invoiceLineItems)
+          .values({
+            invoiceId: invoice.id,
+            billableItemId: billable.id,
+            description: billable.name,
+            unitPrice,
+            quantity,
+            subtotal,
+            vatAmount,
+            total,
+            isOverridden: input.adjustmentAmount !== 0,
+            isManual: false,
+            enteredById: actorUserId,
+            chargeNote,
+            departmentSource: dept?.name ?? input.departmentCode,
+            departmentSourceCode: input.departmentCode,
+          })
+          .returning();
+        if (input.adjustmentAmount !== 0 && created) {
+          await tx.insert(invoiceLineItemOverrides).values({
+            lineItemId: created.id,
+            originalPrice: priceEntry.price,
+            newPrice: unitPrice,
+            reason: "CORRECTION",
+            note: `Step charge adjustment (${input.adjustmentAmount})`,
+            changedById: actorUserId,
+          });
+        }
+      } else {
+        await tx
+          .update(invoiceLineItems)
+          .set({
+            billableItemId: billable.id,
+            description: billable.name,
+            unitPrice,
+            quantity,
+            subtotal,
+            vatAmount,
+            total,
+            isOverridden: input.adjustmentAmount !== 0,
+            isManual: false,
+            enteredById: actorUserId,
+            chargeNote,
+            departmentSource: dept?.name ?? input.departmentCode,
+            departmentSourceCode: input.departmentCode,
+          })
+          .where(eq(invoiceLineItems.id, existingStepLine.id));
+        if (input.adjustmentAmount !== 0) {
+          await tx.insert(invoiceLineItemOverrides).values({
+            lineItemId: existingStepLine.id,
+            originalPrice: priceEntry.price,
+            newPrice: unitPrice,
+            reason: "CORRECTION",
+            note: `Step charge adjustment (${input.adjustmentAmount})`,
+            changedById: actorUserId,
+          });
+        }
+      }
+
+      await recomputeInvoiceTotal(tx, invoice.id);
+      return { success: true };
+    });
   }
 
   /**
@@ -650,6 +927,65 @@ export class BillingService {
         });
       }
 
+      if (input.paymentMode === "INSURANCE") {
+        const dbShapeResult = await tx.execute(sql`
+          SELECT
+            EXISTS (
+              SELECT 1 FROM information_schema.columns
+              WHERE table_schema = 'public' AND table_name = 'payments'
+                AND column_name = 'insurance_provider_id'
+            ) AS payments_insurance_cols,
+            EXISTS (
+              SELECT 1 FROM information_schema.tables
+              WHERE table_schema = 'public' AND table_name = 'insurance_claims'
+            ) AS insurance_claims_table
+        `);
+        const shape = dbShapeResult.rows[0] as {
+          payments_insurance_cols: boolean;
+          insurance_claims_table: boolean;
+        };
+        if (!shape.payments_insurance_cols || !shape.insurance_claims_table) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message:
+              "Insurance billing tables are missing or incomplete. From the repo root run `bun run db:push` with DATABASE_SESSION_POOLER set (see apps/api/.env-template).",
+          });
+        }
+
+        const providerId = input.insuranceProviderId!;
+        const [prov] = await tx
+          .select({ id: insuranceProviders.id })
+          .from(insuranceProviders)
+          .where(eq(insuranceProviders.id, providerId))
+          .limit(1);
+        if (!prov) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: `Insurance provider id ${providerId} does not exist in the database (foreign key would fail on payment insert). Add the provider under Settings → Insurance, or run \`bun run db:push\` if the schema is behind.`,
+          });
+        }
+        const schemeId = input.insuranceProviderSchemeId;
+        if (schemeId != null) {
+          const [sch] = await tx
+            .select({ id: insuranceProviderSchemes.id })
+            .from(insuranceProviderSchemes)
+            .where(
+              and(
+                eq(insuranceProviderSchemes.id, schemeId),
+                eq(insuranceProviderSchemes.providerId, providerId),
+              ),
+            )
+            .limit(1);
+          if (!sch) {
+            throw new TRPCError({
+              code: "BAD_REQUEST",
+              message:
+                "The selected insurance scheme does not exist for that provider.",
+            });
+          }
+        }
+      }
+
       const [visitBranch] = await tx
         .select({
           branchCode: branches.code,
@@ -680,6 +1016,14 @@ export class BillingService {
           collectorRoleSnapshot,
           externalReference: input.externalReference,
           notes: input.notes,
+          insuranceProviderId:
+            input.paymentMode === "INSURANCE"
+              ? input.insuranceProviderId!
+              : null,
+          insuranceProviderSchemeId:
+            input.paymentMode === "INSURANCE"
+              ? (input.insuranceProviderSchemeId ?? null)
+              : null,
         })
         .returning();
 
@@ -703,6 +1047,39 @@ export class BillingService {
           updatedAt: new Date(),
         })
         .where(eq(invoices.id, input.invoiceId));
+
+      if (input.paymentMode === "INSURANCE") {
+        const [visitCtx] = await tx
+          .select({
+            branchId: visits.branchId,
+            patientId: visits.patientId,
+          })
+          .from(invoices)
+          .innerJoin(visits, eq(invoices.visitId, visits.id))
+          .where(eq(invoices.id, input.invoiceId))
+          .limit(1);
+
+        if (!visitCtx) {
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "Visit not found for insurance claim.",
+          });
+        }
+
+        await tx
+          .insert(insuranceClaims)
+          .values({
+            invoiceId: input.invoiceId,
+            branchId: visitCtx.branchId,
+            patientId: visitCtx.patientId,
+            insuranceProviderId: input.insuranceProviderId!,
+            insuranceProviderSchemeId: input.insuranceProviderSchemeId ?? null,
+            expectedAmount: invoice.total_amount,
+            amountReceived: 0,
+            status: "PENDING",
+          })
+          .onConflictDoNothing({ target: insuranceClaims.invoiceId });
+      }
 
       return { payment: newPayment, totalPaid, invoiceStatus: newStatus };
     });

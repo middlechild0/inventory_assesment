@@ -91,3 +91,73 @@ export const hasPermission = (requiredPermission: string) => {
     return next({ ctx });
   });
 };
+
+/**
+ * Requires at least one of the listed permissions (OR). Superusers and staff
+ * admins still bypass all checks.
+ */
+/**
+ * Save/update a workflow clinical form step: treating doctor (`clinical:create_consultation`)
+ * or department staff who add charges (`billing:add_line_item` + `clinical:view_consultations`,
+ * e.g. optician, triage). Cashiers with only payment permissions are excluded.
+ */
+export const canSaveClinicalDepartmentStep = () => {
+  return t.middleware(({ ctx, next }) => {
+    if (!ctx.authUserId || !ctx.profile) {
+      throw new TRPCError({
+        code: "UNAUTHORIZED",
+        message: "Not authenticated",
+      });
+    }
+
+    if (ctx.isSuperuser || ctx.isStaffAdmin) {
+      return next({ ctx });
+    }
+
+    const k = ctx.permissionKeys;
+    const asDoctor = k.includes("clinical:create_consultation");
+    const asClinicalStaff =
+      k.includes("billing:add_line_item") &&
+      k.includes("clinical:view_consultations");
+
+    if (asDoctor || asClinicalStaff) {
+      return next({ ctx });
+    }
+
+    throw new TRPCError({
+      code: "FORBIDDEN",
+      message:
+        "Missing permission to save clinical workflow steps (doctor or clinical department role required).",
+    });
+  });
+};
+
+export const hasAnyPermission = (requiredPermissions: string[]) => {
+  return t.middleware(({ ctx, next }) => {
+    if (!ctx.authUserId || !ctx.profile) {
+      throw new TRPCError({
+        code: "UNAUTHORIZED",
+        message: "Not authenticated",
+      });
+    }
+
+    if (ctx.isSuperuser || ctx.isStaffAdmin) {
+      return next({ ctx });
+    }
+
+    if (requiredPermissions.length === 0) {
+      return next({ ctx });
+    }
+
+    const ok = requiredPermissions.some((p) => ctx.permissionKeys.includes(p));
+
+    if (!ok) {
+      throw new TRPCError({
+        code: "FORBIDDEN",
+        message: `Requires one of: ${requiredPermissions.join(", ")}`,
+      });
+    }
+
+    return next({ ctx });
+  });
+};
